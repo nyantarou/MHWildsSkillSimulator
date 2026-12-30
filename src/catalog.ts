@@ -1,13 +1,12 @@
+import weaponData from './weaponData.json' with { type: 'json' }
+
 export type Skills = Record<string, number>
 export type Slot = { kind: '武器' | '防具'; size: number }
 export type Item = { name: string; skills: Skills; slots: Slot[]; sets?: string[] }
 export type Charm = Item & { rule: string }
 export const parts = ['武器', '頭', '胴', '腕', '腰', '脚']
 export const skillGroups: Record<string, Record<string, Skills>> = {
-  武器スキル: {
-    '攻撃・会心': { 攻撃: 5, 見切り: 5 },
-    '斬れ味・射撃': { 砥石使用高速化: 2, 弾導強化: 3 }
-  },
+  武器スキル: weaponData.groups,
   防具スキル: {
     火力: { 力の解放: 5 },
     '防御・耐性': { 防御: 7, 精霊の加護: 3, 気絶耐性: 3, 毒耐性: 3, 睡眠耐性: 3 },
@@ -57,13 +56,21 @@ function doshaguma(name: string, skills: Skills, slots: number[]): Item {
   }
 }
 
+const additionalWeapons = weaponData.weapons as unknown as Record<string, [string, number[], Skills][]>
+const weaponJewels = weaponData.jewels as [string, number, Skills][]
+const catalog = new Map<string, Item[][]>()
 export function equipment(type: string): Item[][] {
+  const cached = catalog.get(type)
+  if (cached) return cached
   const prefix = 'ホープ' + weaponNames[type]
   const skills = ['ライトボウガン', 'ヘビィボウガン', '弓'].includes(type) ? rangedSkills : weaponSkills
   const weapons = types.includes(type) ? stages.map((stage, index) =>
     item(prefix + stage, skills[index], weaponSlots[index], '武器')
   ) : []
-  return [
+  for (const [name, sizes, skills] of additionalWeapons[type] ?? []) {
+    weapons.push(item(name, skills, sizes, '武器'))
+  }
+  const gear = [
     weapons,
     [item('ホープマスク', { 気絶耐性: 1 }), item('ホープマスクα', { 精霊の加護: 2 }, [1]),
       item('アロイヘルムα', { 納刀術: 1 }, [1, 1]),
@@ -86,23 +93,14 @@ export function equipment(type: string): Item[][] {
       doshaguma('グリーヴα', { 体力回復量ＵＰ: 2, 満足感: 1 }, [2, 1]),
       doshaguma('グリーヴβ', { 体力回復量ＵＰ: 1, 満足感: 1 }, [2, 1, 1])]
   ]
+  catalog.set(type, gear)
+  return gear
 }
 
 export const jewels = [
-  item('攻撃珠【１】', { 攻撃: 1 }, [1], '武器'),
-  item('攻撃珠Ⅱ【２】', { 攻撃: 2 }, [2], '武器'),
-  item('攻撃珠Ⅲ【３】', { 攻撃: 3 }, [3], '武器'),
-  item('研磨珠【１】', { 砥石使用高速化: 1 }, [1], '武器'),
-  item('研磨珠Ⅱ【２】', { 砥石使用高速化: 2 }, [2], '武器'),
+  ...weaponJewels.map(([name, size, skills]) => item(name, skills, [size], '武器')),
   item('耐絶珠【１】', { 気絶耐性: 1 }, [1]),
   item('強走珠【１】', { ランナー: 1 }, [1]),
-  item('達人珠【１】', { 見切り: 1 }, [1], '武器'),
-  item('達人珠Ⅱ【２】', { 見切り: 2 }, [2], '武器'),
-  item('達人珠Ⅲ【３】', { 見切り: 3 }, [3], '武器'),
-  item('射法珠【１】', { 弾導強化: 1 }, [1], '武器'),
-  item('射法珠Ⅱ【２】', { 弾導強化: 2 }, [2], '武器'),
-  item('射法珠Ⅲ【３】', { 弾導強化: 3 }, [3], '武器'),
-  item('研磨・達人珠【３】', { 砥石使用高速化: 2, 見切り: 1 }, [3], '武器'),
   item('防御珠【１】', { 防御: 1 }, [1]),
   item('耐毒珠【１】', { 毒耐性: 1 }, [1]),
   item('耐眠珠【１】', { 睡眠耐性: 1 }, [1]),

@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import initSqlJs from 'sql.js'
 import { empty, encode, decode, toJSON, fromJSON } from '../src/db.ts'
-import { charms, charmLabel } from '../src/catalog.ts'
+import { charms, charmLabel, equipment } from '../src/catalog.ts'
+import { search } from '../src/search.ts'
 
 const sql = await initSqlJs()
 const records = empty()
@@ -23,4 +24,20 @@ test('旧版を移行し、未知の版・破損・不正データを拒否す�
   assert.throws(() => decode(sql, new Uint8Array([1, 2, 3])))
   assert.throws(() => fromJSON(toJSON({ ...records, charms: { unknown: '{}' } })))
   assert.throws(() => fromJSON(toJSON({ ...records, decorations: { '攻撃珠【１】': '-1' } })))
+})
+
+test('保存構成の復元時に使用枠・所持数・発動スキルを再検証する', () => {
+  const query = {
+    type: '大剣', required: { 攻撃: 3 }, extra: {}, excluded: [], owned: [], fixedCharm: '', onlyOwned: false,
+    fixed: ['ホープブレイドⅤ', ...equipment('大剣').slice(1).map(items => items[0].name)],
+    stock: { '攻撃珠Ⅲ【３】': 1 }
+  }
+  const result = search(query).results[0]
+  const backup = () => toJSON({ ...empty(), builds: { test: JSON.stringify({ query, result }) } })
+  assert.doesNotThrow(() => fromJSON(backup()))
+  result.used['攻撃珠Ⅲ【３】'] = 2
+  assert.throws(() => fromJSON(backup()))
+  result.used['攻撃珠Ⅲ【３】'] = 1
+  result.skills.攻撃 = 5
+  assert.throws(() => fromJSON(backup()))
 })

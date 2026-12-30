@@ -1,5 +1,6 @@
 import type { Database, SqlJsStatic } from 'sql.js'
-import { charms, charmLabel, charmSpec, jewels, types, limits } from './catalog.ts'
+import { charms, charmLabel, charmSpec, jewels, types, limits, equipment } from './catalog.ts'
+import { equipmentSkills, placements, type Query, type Result } from './search.ts'
 
 export const tables = ['charms', 'decorations', 'builds', 'searches', 'settings'] as const
 export type Table = typeof tables[number]
@@ -22,6 +23,29 @@ function validQuery(query: any) {
         typeof level === 'number' && Number.isInteger(level) && level > 0 && level <= limits[name]
       )
     )
+}
+
+function validBuild(query: Query, result: Result) {
+  if (!Array.isArray(result?.gear) || result.gear.length !== 6 || !result.skills || !result.used ||
+    typeof result.skills !== 'object' || typeof result.used !== 'object' || Array.isArray(result.used)) return false
+  const gear = equipment(query.type).map((items, i) => items.find(item => item.name === result.gear[i]?.name))
+  if (!gear.every(item => item !== undefined)) return false
+  if (gear.some((item, i) => query.excluded.includes(item.name) || (query.fixed[i] && query.fixed[i] !== item.name))) return false
+  if (result.charm && !Array.isArray(result.charm.slots)) return false
+  const charm = result.charm && charms.find(item => charmLabel(item) === charmLabel(result.charm!))
+  if (result.charm && !charm) return false
+  if (query.fixedCharm && (!charm || charmLabel(charm) !== query.fixedCharm)) return false
+  if (query.onlyOwned && (!charm || !query.owned.includes(charmLabel(charm)))) return false
+  if (!placements(gear, charm, result.used)) return false
+  const skills = equipmentSkills(charm ? [...gear, charm] : gear)
+  for (const [name, count] of Object.entries(result.used)) {
+    if (query.stock && count > (query.stock[name] ?? 0)) return false
+    const jewel = jewels.find(item => item.name === name)!
+    for (const [skill, level] of Object.entries(jewel.skills)) skills[skill] = (skills[skill] ?? 0) + count * level
+  }
+  if (Object.keys(skills).length !== Object.keys(result.skills).length) return false
+  if (Object.entries(skills).some(([name, value]) => Math.min(value, limits[name]) !== result.skills[name])) return false
+  return Object.entries(query.required).every(([name, value]) => (result.skills[name] ?? 0) >= value)
 }
 
 export function encode(sql: SqlJsStatic, records: Records) {
@@ -71,9 +95,7 @@ function validate(value: unknown): Records {
         if (name === 'searches' && (!validQuery(item.query) || typeof item.stock !== 'boolean')) {
           throw new Error('検索条件が不正です')
         }
-        if (name === 'builds' && (!validQuery(item.query) || !Array.isArray(item.result?.gear) ||
-          item.result.gear.length !== 6 || !item.result.gear.every((gear: any) => typeof gear?.name === 'string') ||
-          !item.result.skills || !item.result.used || (item.result.charm && !Array.isArray(item.result.charm.slots)))) {
+        if (name === 'builds' && (!validQuery(item.query) || !validBuild(item.query, item.result))) {
           throw new Error('装備構成が不正です')
         }
       }

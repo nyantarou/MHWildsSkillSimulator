@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
-import { charmLabel, charmSpec, charms, equipment, jewels, parts, setRules, skillGroups, skillLabel, slotLabel, types, type Skills } from './catalog'
+import { charmLabel, charmSpec, charms, equipment, jewels, parts, setRules, skillGroups, skillLabel, slotLabel, types, type Item, type Skills } from './catalog'
 import { openStore } from './storage'
 import { empty, type Records, type Table } from './db'
-import type { Query, Result } from './search'
+import { placements, type Query, type Result } from './search'
 import './style.css'
 
 const pages = ['装備検索', '所持品', '保存済み', 'バックアップ', 'データ情報']
@@ -14,6 +14,13 @@ const defaults: Query = {
 type Build = { result: Result; query: Query }
 type Store = Awaited<ReturnType<typeof openStore>>
 const storePromise = openStore()
+const weaponCount = types.reduce((sum, type) => sum + equipment(type)[0].length, 0)
+
+function matchesItem(item: Item, filter: string) {
+  const names = [item.name, ...Object.keys(item.skills), ...(item.sets ?? [])]
+  const term = filter.trim().normalize('NFKC')
+  return names.some(name => name.normalize('NFKC').includes(term))
+}
 
 function SkillList({ skills }: { skills: Skills }) {
   return <div className="skills">{Object.entries(skills).map(([name, level]) =>
@@ -23,9 +30,15 @@ function SkillList({ skills }: { skills: Skills }) {
 
 function Details({ build }: { build: Build }) {
   const { result, query } = build
+  const layout = placements(result.gear, result.charm, result.used)
+  function slots(index: number) {
+    return layout?.[index].map((slot, i) =>
+      <small key={i}>{slot.kind} Lv{slot.size}　{slot.jewel || '空き'}</small>
+    )
+  }
   return <>
-    <dl>{result.gear.map((item, i) => <div key={item.name}><dt>{parts[i]}</dt><dd>{item.name}</dd></div>)}
-      <div><dt>護石</dt><dd>{result.charm ? charmLabel(result.charm) : 'なし'}</dd></div>
+    <dl>{result.gear.map((item, i) => <div key={item.name}><dt>{parts[i]}</dt><dd>{item.name}{slots(i)}</dd></div>)}
+      <div><dt>護石</dt><dd>{result.charm ? charmLabel(result.charm) : 'なし'}{slots(6)}</dd></div>
       <div><dt>装飾品</dt><dd>{Object.entries(result.used).map(([n, count]) => n + ' ×' + count).join('、') || 'なし'}</dd></div>
     </dl>
     <h3>発動スキル</h3><SkillList skills={result.skills}/>
@@ -49,11 +62,14 @@ function App() {
   const [editing, setEditing] = useState('')
   const [nickname, setNickname] = useState('')
   const [results, setResults] = useState<Build[]>([])
+  const [resultCount, setResultCount] = useState(0)
+  const [equipmentFilter, setEquipmentFilter] = useState('')
+  const [jewelFilter, setJewelFilter] = useState('')
   const [message, setMessage] = useState('')
   const [resultPage, setResultPage] = useState(0)
   const [skillFilter, setSkillFilter] = useState('')
   const pageSize = Number(data.settings.pageSize ?? 10)
-  const pageCount = Math.ceil(results.length / pageSize)
+  const pageCount = Math.ceil(resultCount / pageSize)
   const [selected, setSelected] = useState<Build[]>([])
   const worker = useRef<Worker | null>(null)
   const [running, setRunning] = useState(false)
@@ -122,30 +138,41 @@ function App() {
   function stop(text: string) {
     worker.current?.terminate()
     worker.current = null
+    setResultCount(0)
+    setResults([])
     setRunning(false)
     setMessage(text)
   }
   function search() {
+    stop('検索中…')
     const request = {
       ...query, owned, stock: stock ? Object.fromEntries(Object.entries(data.decorations).map(([k, v]) => [k, Number(v)])) : undefined
     }
     const task = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.current = task
-    setResults([])
     setResultPage(0)
     setRunning(true)
-    setMessage('検索中…')
     task.onerror = () => stop('検索に失敗しました')
     task.onmessage = ({ data }) => {
       if (typeof data === 'number') {
         setMessage('検索中… ' + data.toLocaleString() + ' 回の探索')
         return
       }
-      setResults(data.results.map((result: Result) => ({ result, query: request })))
+      if (data.results) {
+        setResults(data.results.map((result: Result) => ({ result, query: request })))
+        setResultPage(data.page)
+        return
+      }
+      setResultCount(data.count)
+      setRunning(false)
       const label = data.reverse ? '入手候補の護石' : '装備構成'
-      stop(label + ' ' + data.results.length + ' 件' + (data.incomplete ? '・探索上限に達しました。結果は一部です。' : ''))
+      setMessage(label + ' ' + data.count + ' 件' + (data.incomplete ? '・探索上限に達しました。結果は一部です。' : ''))
     }
-    task.postMessage(request)
+    task.postMessage({ query: request, page: 0, size: pageSize })
+  }
+
+  function showPage(page: number, size = pageSize) {
+    worker.current?.postMessage({ page, size })
   }
 
   function target(group: 'required' | 'extra', name: string, value: number) {
@@ -167,7 +194,6 @@ function App() {
     void save(async db => {
       const records = await db.replace(file, undo)
       stop('')
-      setResults([])
       setSelected([])
       setQuery(defaults)
       clearCharm()
@@ -185,7 +211,7 @@ function App() {
   return <main>
     <header><strong>MH WILDS</strong><h1>スキルシミュレーター</h1></header>
     <nav>{pages.map((name, index) => <button key={name} aria-current={index === page} onClick={() => setPage(index)}>{name}</button>)}</nav>
-    <aside>検証版　全14武器種のホープ武器・防具25点・鑑定護石{charms.length}種を収録。<button onClick={() => setPage(4)}>収録範囲</button></aside>
+    <aside>検証版　全14武器種・武器{weaponCount}点・防具25点・鑑定護石{charms.length}種を収録。<button onClick={() => setPage(4)}>収録範囲</button></aside>
     {status && <p role="status">{status}</p>}
     {selected.length > 0 && <section><h2>装備比較</h2><div className="comparison">{selected.map((item, i) =>
       <article key={i}><Details build={item}/>{compare(item)}</article>
@@ -230,15 +256,21 @@ function App() {
           </div>
         })}
         <details><summary>装備の固定・除外</summary>
-          {equipment(query.type).map((items, i) => <div key={i}>
-            <label>{parts[i]}<select value={query.fixed[i] ?? ''} onChange={e => {
+          <input type="search" placeholder="装備名・スキルで絞り込み" aria-label="装備検索" value={equipmentFilter} onChange={e => setEquipmentFilter(e.target.value)}/>
+          {equipment(query.type).map((items, i) => {
+            const visible = items.filter(item => matchesItem(item, equipmentFilter) || item.name === query.fixed[i])
+            if (!visible.length) return null
+            return <div key={i}>
+            <label>{parts[i]}<select aria-label={parts[i] + 'の固定'} value={query.fixed[i] ?? ''} onChange={e => {
               const fixed = [...query.fixed]
               fixed[i] = e.target.value
               setQuery({ ...query, fixed, excluded: query.excluded.filter(name => name !== e.target.value) })
-            }}><option value="">指定なし</option>{items.map(item => <option key={item.name}>{item.name}</option>)}</select></label>
-            {items.map(({ name }) => <label key={name}><input type="checkbox" disabled={query.fixed[i] === name} checked={query.excluded.includes(name)}
+            }}><option value="">指定なし</option>{visible.map(item => <option key={item.name}>{item.name}</option>)}</select></label>
+            <details><summary>{parts[i]}の除外設定</summary>
+            {visible.map(({ name }) => <label key={name}><input type="checkbox" disabled={query.fixed[i] === name} checked={query.excluded.includes(name)}
               onChange={e => setQuery({ ...query, excluded: e.target.checked ? [...query.excluded, name] : query.excluded.filter(n => n !== name) })}/>除外　{name}</label>)}
-          </div>)}
+            </details>
+          </div>})}
         </details>
         <label>護石固定<select value={query.fixedCharm} onChange={e => setQuery({ ...query, fixedCharm: e.target.value })}>
           {query.fixedCharm && !owned.includes(query.fixedCharm) && <option value={query.fixedCharm}>未登録の護石</option>}
@@ -252,18 +284,18 @@ function App() {
         <button disabled={!store || busy} onClick={() => saveItem('searches', { query, stock })}>条件を保存</button>
       </section>
       <section><h2>検索結果</h2><p role="status">{message || '必須スキルを選んで検索してください。'}</p>
-        {results.length > 0 && <div className="pager">
+        {resultCount > 0 && <div className="pager">
           <label>表示件数<select value={pageSize} disabled={busy} onChange={e => {
-            setResultPage(0)
+            showPage(0, Number(e.target.value))
             update('settings', 'pageSize', e.target.value)
           }}>{[10, 20, 50].map(n => <option key={n} value={n}>{n}件</option>)}</select></label>
           {pageCount > 1 && <>
-            <button disabled={!resultPage} onClick={() => setResultPage(resultPage - 1)}>前へ</button>
+            <button disabled={!resultPage} onClick={() => showPage(resultPage - 1)}>前へ</button>
             <span>{resultPage + 1} / {pageCount}</span>
-            <button disabled={resultPage + 1 >= pageCount} onClick={() => setResultPage(resultPage + 1)}>次へ</button>
+            <button disabled={resultPage + 1 >= pageCount} onClick={() => showPage(resultPage + 1)}>次へ</button>
           </>}
         </div>}
-        {results.slice(resultPage * pageSize, (resultPage + 1) * pageSize).map((build, index) =>
+        {results.map((build, index) =>
           <article key={resultPage * pageSize + index}><h3>{build.result.charm ? charmLabel(build.result.charm) : '護石なし'}</h3>
             <p>必須 {Object.keys(build.query.required).length} 件達成 · 追加 {build.result.bonus} / {Object.keys(build.query.extra).length}</p>
             <details open={index === 0}><summary>装備とスキル</summary><Details build={build}/></details>
@@ -313,7 +345,8 @@ function App() {
         </article>
       )}
     </section><section><h2>所持装飾品</h2>
-      {jewels.map(jewel => <article key={jewel.name}><b>{jewel.name}　{slotLabel(jewel.slots)}</b><SkillList skills={jewel.skills}/>
+      <input type="search" aria-label="装飾品検索" placeholder="装飾品名・スキルで絞り込み" value={jewelFilter} onChange={e => setJewelFilter(e.target.value)}/>
+      {jewels.filter(jewel => matchesItem(jewel, jewelFilter)).map(jewel => <article key={jewel.name}><b>{jewel.name}　{slotLabel(jewel.slots)}</b><SkillList skills={jewel.skills}/>
         <label>所持数<input type="number" min={0} max={999} key={data.decorations[jewel.name]} defaultValue={data.decorations[jewel.name] ?? 0}
           disabled={!store || busy} onBlur={e => {
             const count = e.target.valueAsNumber
@@ -329,7 +362,6 @@ function App() {
           <button onClick={() => {
             const saved = JSON.parse(json)
             stop('')
-            setResults([])
             setQuery(saved.query)
             setStock(saved.stock)
             setSkillFilter('')
@@ -363,7 +395,7 @@ function App() {
     </section>}
     {page === 4 && <section><h2>ゲームデータ</h2>
       <p>調査対象 Ver.1.043.00.00　資料照合日 2026-12-30</p>
-      <p>ホープ武器70点、ホープ・アロイα・ドシャグマα／βの防具25点、装飾品{jewels.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。最新版の実機照合、他の装備や特殊発動条件は未確認です。</p>
+      <p>固定性能の武器{weaponCount}点、ホープ・アロイα・ドシャグマα／βの防具25点、装飾品{jewels.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。最新版の実機照合、他の装備や特殊発動条件は未確認です。</p>
       <p>出典　<a href="https://github.com/EXXXI/WildsSim">WildsSim</a> · <a href="https://docs.wilds.mhdb.io/">MHDB</a> · <a href="https://gamerch.com/mhwilds/937094">抽選表</a> · <a href="https://mhwilds.wiki-db.com/sim/">MH Wildsスキルシミュ(泣)</a></p>
       <p>非公式のファンツールです。</p>
       {['防具', ...types].map(type => <details key={type}><summary>{type}</summary>
