@@ -17,11 +17,17 @@
 - [WildsSimの抽選行](https://github.com/EXXXI/WildsSim/blob/main/src/SimModel/MHWilds_COMBO_SHININGCHARM.csv) と GROUP_SHININGCHARM、[Gamerchの抽選仕様](https://gamerch.com/mhwilds/937094) でグループ3・7とC・Gを照合。レア7・8の2技能行、攻撃または見切りLv3と気絶耐性・精霊の加護・ランナーのいずれかLv3を対象にした。各レア度につき枠3パターン、計36通り。
 - [MH Wildsスキルシミュ(泣)](https://mhwilds.wiki-db.com/sim/) を比較先に登録。[FAQ](https://mhwilds.wiki-db.com/simfaq_en/) で武器用枠を確認。具体的な候補の突合は次回作業。
 
+## 2026-12-30　公開と所持品管理
+
+- [Pagesの初回配信](https://github.com/nyantarou/MHWildsSkillSimulator/actions/runs/52695742026) 成功。公開URLで検索19件とOPFSの初期化を確認。
+- 護石の登録IDを独立させて同一性能の複数登録・複製・編集に対応。初回版の護石は従来のキーを引き続き読み込む。保存済み構成の比較を追加。
+- Chromeで護石の複製、削除、再起動、SQLite・JSON復元、破損ファイル拒否を確認。OPFSと、getDirectoryを無効にしたIndexedDB経路の両方で通過。
+
 ## 次回の作業
 
 1. 最新版のゲーム内表示と参考シミュレーターで代表構成を確認。差分があれば対象を停止して原因を記録。
 2. 残る武器種・防具・技能・装飾品、シリーズ・グループ・特殊条件、可変武器の検証と追加。生成行の拡張は抽選条件・同時付与制約を確認してから行う。
-3. 同じ護石の複数登録、複製、保存済み構成の比較、設定の保存、旧版との互換性を拡充。
+3. 設定の保存、旧版との互換性、復元時の装備・技能・枠の再検証を拡充。
 4. IndexedDBへの移行、複数タブ、容量不足、モバイル実機、Safari・Firefoxを検証。大規模データで探索上限と正解率を測定。
 
 変更時は日付、対象版、データ出典、実施したテスト、未解決点を追記する。

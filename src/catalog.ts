@@ -66,4 +66,6 @@ for (const row of rows) {
 
 export const slotLabel = (slots: Slot[]) => slots.map(s => s.kind + s.size).join(' / ') || 'なし'
 export const charmLabel = (charm: Charm) => charm.name + '（' + slotLabel(charm.slots) + '）'
-export const ownedCharms = (records: Record<string, string>) => charms.filter(c => Object.hasOwn(records, charmLabel(c)))
+export function charmSpec(id: string, data: string) {
+  return JSON.parse(data).spec ?? id
+}

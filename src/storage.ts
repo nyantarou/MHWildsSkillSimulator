@@ -34,7 +34,7 @@ async function indexedStore() {
 }
 
 async function storage() {
-  if (!navigator.storage?.getDirectory || !FileSystemFileHandle.prototype.createWritable) {
+  if (!navigator.storage?.getDirectory || !globalThis.FileSystemFileHandle?.prototype.createWritable) {
     return indexedStore()
   }
   const root = await navigator.storage.getDirectory()

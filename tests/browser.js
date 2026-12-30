@@ -16,6 +16,9 @@ async function launch() {
     viewport: { width: 390, height: 844 }
   })
   const page = context.pages()[0]
+  if (process.env.TEST_IDB) {
+    await page.addInitScript(() => Object.defineProperty(StorageManager.prototype, 'getDirectory', { value: undefined }))
+  }
   page.setDefaultTimeout(10000)
   page.on('pageerror', error => console.error(error.message))
   page.on('console', event => { if (event.type() === 'error') console.error(event.text()) })
@@ -34,13 +37,18 @@ try {
   await page.getByText('所持品', { exact: true }).click()
   await page.getByLabel('護石', { exact: true }).selectOption({ index: 1 })
   await page.getByPlaceholder('名前（任意）').fill('テスト護石')
-  await page.getByText('登録・更新').click()
+  await page.getByText('登録', { exact: true }).click()
   await page.getByText('保存しました', { exact: true }).waitFor()
   await context.close()
   page = await launch()
   await page.getByText('所持品', { exact: true }).click()
   await page.getByText('テスト護石', { exact: true }).waitFor()
+  await page.getByText('複製', { exact: true }).click()
+  await page.getByText('テスト護石', { exact: true }).nth(1).waitFor()
+  await page.getByText('削除', { exact: true }).last().click()
+  await page.getByText('テスト護石', { exact: true }).nth(1).waitFor({ state: 'hidden' })
   await page.getByText('バックアップ', { exact: true }).click()
+  await page.getByText(process.env.TEST_IDB ? /保存先　IndexedDB/ : /保存先　OPFS/).waitFor()
   page.on('dialog', dialog => dialog.accept())
   for (const format of ['SQLite', 'JSON']) {
     const [download] = await Promise.all([

@@ -1,6 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
-import { charmLabel, charms, equipment, jewels, limits, parts, slotLabel, types, type Skills } from './catalog'
+import { charmLabel, charmSpec, charms, equipment, jewels, limits, parts, slotLabel, types, type Skills } from './catalog'
 import { openStore } from './storage'
 import { empty, type Records, type Table } from './db'
 import type { Query, Result } from './search'
@@ -45,6 +45,7 @@ function App() {
   const [stock, setStock] = useState(false)
   const [filter, setFilter] = useState('')
   const [choice, setChoice] = useState('')
+  const [editing, setEditing] = useState('')
   const [nickname, setNickname] = useState('')
   const [results, setResults] = useState<Build[]>([])
   const [message, setMessage] = useState('')
@@ -52,7 +53,13 @@ function App() {
   const [selected, setSelected] = useState<Build[]>([])
   const worker = useRef<Worker | null>(null)
   const [running, setRunning] = useState(false)
-  const owned = charms.map(charmLabel).filter(id => Object.hasOwn(data.charms, id))
+  const inventory = Object.entries(data.charms).map(([id, value]) => ({
+    id, spec: charmSpec(id, value), nickname: JSON.parse(value).nickname
+  }))
+  const owned = [...new Set(inventory.map(item => item.spec))]
+  const savedBuilds = useMemo(() => Object.entries(data.builds).map(([name, json]) => ({
+    name, build: JSON.parse(json) as Build
+  })), [data.builds])
   useEffect(() => {
     storePromise.then(db => {
       setStore(db)
@@ -69,6 +76,7 @@ function App() {
     try {
       setData(await task(store))
       setStatus(success)
+      return true
     } catch (error) {
       setStatus('保存・復元に失敗しました。' + (error instanceof Error ? error.message : ''))
     } finally {
@@ -78,6 +86,18 @@ function App() {
 
   function update(table: Table, id: string, value?: string) {
     void save(db => db.update(table, id, value))
+  }
+
+  function clearCharm() {
+    setEditing('')
+    setChoice('')
+    setNickname('')
+  }
+
+  async function registerCharm() {
+    const id = editing || crypto.randomUUID()
+    const value = JSON.stringify({ spec: choice, nickname })
+    if (await save(db => db.update('charms', id, value))) clearCharm()
   }
 
   function download(json: boolean) {
@@ -144,14 +164,15 @@ function App() {
       setResults([])
       setSelected([])
       setQuery(defaults)
+      clearCharm()
       return records
     }, 'データを更新しました')
   }
 
   function compare(build: Build) {
-    const included = selected.includes(build)
+    const included = selected.some(item => JSON.stringify(item) === JSON.stringify(build))
     return <button disabled={!included && selected.length >= 2} onClick={() =>
-      setSelected(included ? selected.filter(item => item !== build) : [...selected, build])
+      setSelected(included ? selected.filter(item => JSON.stringify(item) !== JSON.stringify(build)) : [...selected, build])
     }>{included ? '比較から外す' : '比較に追加'}</button>
   }
 
@@ -216,11 +237,22 @@ function App() {
         {charms.map(charmLabel).filter(id => id.includes(filter)).map(id => <option key={id}>{id}</option>)}
       </select>
       <input placeholder="名前（任意）" value={nickname} onChange={e => setNickname(e.target.value)}/>
-      <button disabled={!store || busy || !choice} onClick={() => update('charms', choice, JSON.stringify({ nickname }))}>登録・更新</button>
-      {owned.filter(id => (id + JSON.parse(data.charms[id]).nickname).includes(filter)).map(id =>
-        <article key={id}><b>{JSON.parse(data.charms[id]).nickname}</b><p>{id}</p>
-          <button onClick={() => { setChoice(id); setNickname(JSON.parse(data.charms[id]).nickname); setFilter('') }}>編集</button>
-          <button disabled={busy} onClick={() => update('charms', id)}>削除</button>
+      <button disabled={!store || busy || !choice} onClick={registerCharm}>{editing ? '更新' : '登録'}</button>
+      {editing && <button onClick={clearCharm}>編集を中止</button>}
+      {inventory.filter(item => (item.spec + item.nickname).includes(filter)).map(item =>
+        <article key={item.id}><b>{item.nickname}</b><p>{item.spec}</p>
+          <button onClick={() => {
+            setEditing(item.id)
+            setChoice(item.spec)
+            setNickname(item.nickname)
+            setFilter('')
+          }}>編集</button>
+          <button disabled={busy} onClick={() => update('charms', crypto.randomUUID(),
+            JSON.stringify({ spec: item.spec, nickname: item.nickname }))}>複製</button>
+          <button disabled={busy} onClick={() => {
+            if (editing === item.id) clearCharm()
+            update('charms', item.id)
+          }}>削除</button>
         </article>
       )}
     </section><section><h2>所持装飾品</h2>
@@ -235,17 +267,26 @@ function App() {
       </article>)}
     </section></div>}
     {page === 2 && <section><h2>保存済みの条件と構成</h2>
-      {(['searches', 'builds'] as const).map(table => Object.entries(data[table]).map(([name, json]) =>
-        <article key={table + name}><h3>{name}</h3>
-          {table === 'searches' ? <button onClick={() => {
+      {Object.entries(data.searches).map(([name, json]) =>
+        <article key={name}><h3>{name}</h3>
+          <button onClick={() => {
             const saved = JSON.parse(json)
+            stop('')
+            setResults([])
             setQuery(saved.query)
             setStock(saved.stock)
             setPage(0)
-          }}>条件を読み込む</button> : <Details build={JSON.parse(json)}/>}
-          <button disabled={busy} onClick={() => update(table, name)}>削除</button>
+          }}>条件を読み込む</button>
+          <button disabled={busy} onClick={() => update('searches', name)}>削除</button>
         </article>
-      ))}
+      )}
+      {savedBuilds.map(({ name, build }) =>
+        <article key={'build-' + name}><h3>{name}</h3>
+          <Details build={build}/>
+          {compare(build)}
+          <button disabled={busy} onClick={() => update('builds', name)}>削除</button>
+        </article>
+      )}
     </section>}
     {page === 3 && <section><h2>バックアップと復元</h2>
       <p>保存先　{store?.name}　{store?.persistent ? '永続化許可済み' : '永続化未確認'}</p>

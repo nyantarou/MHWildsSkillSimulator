@@ -1,5 +1,5 @@
 import type { Database, SqlJsStatic } from 'sql.js'
-import { charms, charmLabel, jewels, types, limits } from './catalog.ts'
+import { charms, charmLabel, charmSpec, jewels, types, limits } from './catalog.ts'
 
 export const tables = ['charms', 'decorations', 'builds', 'searches', 'settings'] as const
 export type Table = typeof tables[number]
@@ -64,7 +64,7 @@ function validate(value: unknown): Records {
       } else {
         const item = JSON.parse(data)
         if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('保存データが不正です')
-        if (name === 'charms' && (!charms.some(c => charmLabel(c) === id) || typeof item.nickname !== 'string')) {
+        if (name === 'charms' && (!charms.some(c => charmLabel(c) === charmSpec(id, data)) || typeof item.nickname !== 'string')) {
           throw new Error('護石のデータが不正です')
         }
         if (name === 'searches' && (!validQuery(item.query) || typeof item.stock !== 'boolean')) {
