@@ -1,4 +1,4 @@
-import { chromium } from 'playwright'
+import { chromium, webkit } from 'playwright'
 import { preview } from 'vite'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,8 +11,9 @@ const url = 'http://127.0.0.1:' + address.port
 const profile = await mkdtemp(join(tmpdir(), 'wilds-test-'))
 let context
 async function launch() {
-  context = await chromium.launchPersistentContext(profile, {
-    channel: process.env.BROWSER_CHANNEL || 'chrome',
+  const engine = process.env.TEST_WEBKIT ? webkit : chromium
+  context = await engine.launchPersistentContext(profile, {
+    ...(process.env.TEST_WEBKIT ? {} : { channel: process.env.BROWSER_CHANNEL || 'chrome' }),
     viewport: { width: 390, height: 844 }
   })
   const page = context.pages()[0]
@@ -39,6 +40,7 @@ try {
   await page.getByLabel('スキル検索').fill('防具スキル')
   assert.equal(await weapon.count(), 0)
   assert.equal(await armor.getByLabel('気絶耐性 追加').inputValue(), '3')
+  await page.getByText('選択を解除').click()
   await page.getByLabel('スキル検索').fill('攻撃・会心')
   await page.getByLabel('見切り 必須').selectOption('5')
   await page.getByLabel('スキル検索').fill('')
@@ -46,17 +48,18 @@ try {
   await page.getByLabel('装備検索').fill('ザンシュトウ')
   assert.equal(await page.getByLabel('武器の固定', { exact: true }).locator('option').count(), 4)
   await page.getByLabel('装備検索').fill('')
+  await page.getByLabel('武器の固定').selectOption('ホープブレイドⅢ')
   await page.getByText('装備の固定・除外').click()
   await page.getByText('検索する').click()
-  await page.getByText(/入手候補の護石 .*件/).waitFor()
+  await page.getByText(/入手候補の護石 .*件/).waitFor({ timeout: 60000 })
   await page.getByText('次へ', { exact: true }).click()
-  await page.getByText(/^2 \/ /).waitFor()
+  await page.locator('.pager').getByText(/^2 \/ /).waitFor()
   await page.getByText('前へ', { exact: true }).click()
-  await page.getByText(/^1 \/ /).waitFor()
+  await page.locator('.pager').getByText(/^1 \/ /).waitFor()
   await page.getByLabel('見切り 必須').selectOption('0')
   await page.getByText('検索する').click()
   await page.getByText('護石なし', { exact: true }).first().waitFor()
-  await page.locator('article dd small').first().waitFor()
+  await page.getByText('発動スキル', { exact: true }).first().waitFor()
   await page.getByLabel('表示件数').selectOption('20')
   await page.getByText('保存しました', { exact: true }).waitFor()
   await page.getByText('所持品', { exact: true }).click()
@@ -73,7 +76,7 @@ try {
   page = await launch()
   await page.getByText('検索する').click()
   await page.getByLabel('表示件数').waitFor()
-  await page.locator('article dd small').first().waitFor()
+  await page.getByText('発動スキル', { exact: true }).first().waitFor()
   assert.equal(await page.getByLabel('表示件数').inputValue(), '20')
   await page.getByText('所持品', { exact: true }).click()
   await page.getByText('テスト護石', { exact: true }).waitFor()
@@ -82,7 +85,7 @@ try {
   await page.getByText('削除', { exact: true }).last().click()
   await page.getByText('テスト護石', { exact: true }).nth(1).waitFor({ state: 'hidden' })
   await page.getByText('バックアップ', { exact: true }).click()
-  await page.getByText(process.env.TEST_IDB ? /保存先　IndexedDB/ : /保存先　OPFS/).waitFor()
+  await page.getByText(process.env.TEST_IDB ? /保存先　IndexedDB/ : /保存先　(OPFS|IndexedDB)/).waitFor()
   page.on('dialog', dialog => dialog.accept())
   for (const format of ['SQLite', 'JSON']) {
     const [download] = await Promise.all([

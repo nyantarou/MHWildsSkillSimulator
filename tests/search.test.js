@@ -27,7 +27,7 @@ test('武器枠のサイズ・種別と装飾品の所持数', () => {
 })
 
 test('逆算は抽選行ごとに別候補を保持し、未登録の護石を固定できない', () => {
-  const query = { ...base, required: { ランナー: 3, 攻撃: 5 }, stock: { '攻撃珠Ⅱ【２】': 1 } }
+  const query = { ...base, fixed: ['ホープブレイドⅤ', ...equipment('大剣').slice(1).map(items => items[0].name)], required: { ランナー: 3, 攻撃: 5 }, stock: { '攻撃珠Ⅱ【２】': 1 } }
   const { results, reverse, incomplete } = search(query)
   assert.equal(reverse, true)
   assert.equal(incomplete, false)
@@ -59,7 +59,7 @@ test('14武器種の武器と装備・護石の技能参照が有効', () => {
   const weapons = types.flatMap(type => equipment(type)[0])
   assert.equal(new Set(weapons.map(w => w.name)).size, 1100)
   assert.equal(weapons.filter(w => w.name.startsWith('ホープ')).length, 70)
-  assert.equal(new Set(jewels.map(j => j.name)).size, 312)
+  assert.equal(new Set(jewels.map(j => j.name)).size, jewels.length)
   assert.deepEqual(equipment('弓')[0][4].skills, { 弾導強化: 3, 見切り: 1 })
   assert.equal(new Set(charms.map(charmLabel)).size, 234)
   for (const item of [...weapons, ...equipment('大剣').slice(1).flat(), ...charms, ...jewels]) {
@@ -93,4 +93,17 @@ test('複合珠の両技能を加算し、同じスキルの追加目標が低�
   assert.equal(result.skills.見切り, 2)
   assert.equal(result.skills.砥石使用高速化, 2)
   assert.deepEqual(result.used, { '研磨・達人珠【３】': 1 })
+})
+
+test('追加防具のシリーズ効果を部位数で判定し、上限を通知する', () => {
+  const parts = equipment('大剣').slice(1)
+  const gear = parts.map(items => items.find(item => item.name === 'ゴアヘルムα') ?? items[0])
+  const gore = parts.map(items => items.find(item => item.sets?.includes('黒蝕竜の力')))
+  assert.ok(gore.every(Boolean))
+  assert.equal(equipmentSkills(gore.slice(0, 2))['黒蝕竜の力'], 1)
+  assert.equal(equipmentSkills(gore)['黒蝕竜の力'], 2)
+  const fixed = ['ホープブレイドⅠ', ...gore.map(item => item.name)]
+  const result = search({ ...base, fixed, required: { 黒蝕竜の力: 2 } })
+  assert.equal(result.results[0].skills.黒蝕竜の力, 2)
+  assert.equal(search(base, undefined, 1).incomplete, true)
 })

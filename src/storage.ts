@@ -39,6 +39,29 @@ async function storage() {
   }
   const root = await navigator.storage.getDirectory()
   const dir = await root.getDirectoryHandle(namespace, { create: true })
+  // 既存DBがある場合は保存先を切り替えず、書き込み失敗を呼び出し元に返す。
+  let existing = false
+  try {
+    await dir.getFileHandle(filename)
+    existing = true
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== 'NotFoundError') throw error
+  }
+  if (!existing) {
+    const fallback = await indexedStore()
+    if (await fallback.read(filename)) return fallback
+    const probe = 'probe-' + crypto.randomUUID()
+    try {
+      const handle = await dir.getFileHandle(probe, { create: true })
+      const stream = await handle.createWritable()
+      await stream.write(new Uint8Array([1]))
+      await stream.close()
+    } catch {
+      return fallback
+    } finally {
+      await dir.removeEntry(probe).catch(() => {})
+    }
+  }
   return {
     name: 'OPFS',
     async read(key: string) {

@@ -66,25 +66,57 @@ export function placements(gear: Item[], charm: Charm | undefined, used: Skills)
 type Half = Omit<Result, 'charm'>
 type Gear = { gear: Item[]; total: Skills; slots: Slot[] }
 
-function gearOptions(choices: Item[][]) {
+function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}) {
   const options: Gear[] = []
+  let truncated = false
   function visit(gear: Item[]) {
+    for (const [name, level] of Object.entries(requiredSets)) {
+      const needed = setRules[name].pieces[level - 1]
+      const count = gear.filter(item => item.sets?.includes(name)).length
+      const remaining = choices.slice(gear.length).filter(items => items.some(item => item.sets?.includes(name))).length
+      if (count + remaining < needed) return
+    }
+    if (options.length >= limit) {
+      truncated = true
+      return
+    }
     if (gear.length === choices.length) {
       options.push({ gear, total: equipmentSkills(gear), slots: gear.flatMap(item => item.slots) })
       return
     }
-    for (const item of choices[gear.length]) visit([...gear, item])
+    const items = choices[gear.length]
+    // 各部位の候補を巡回して、上限時にも特定の頭防具に偏りにくくする。
+    const offset = items.length ? gear.reduce((sum, item) => sum + item.name.length, 0) % items.length : 0
+    for (let i = 0; i < items.length; i++) {
+      const item = items[(i + offset) % items.length]
+      visit([...gear, item])
+      if (truncated) break
+    }
   }
   visit([])
-  return options
+  return { options, truncated }
 }
 
 export function search(query: Query, progress: (count: number) => void = () => {}, limit = 1000000) {
   const choices = equipment(query.type).map((items, index) => items.filter(item =>
     (!query.fixed[index] || item.name === query.fixed[index]) && !query.excluded.includes(item.name)
   ))
-  const weapons = gearOptions([choices[0]])
-  const armor = gearOptions(choices.slice(1))
+  const goals = { ...query.required, ...query.extra }
+  const relevantSets = new Set(Object.keys(goals).filter(name => setRules[name]))
+  const armorChoices = choices.slice(1).map(items => {
+    const distinct = new Map<string, Item>()
+    for (const item of items) {
+      const key = JSON.stringify([item.slots, Object.entries(item.skills).sort(), (item.sets ?? []).filter(name => relevantSets.has(name)).sort()])
+      if (!distinct.has(key)) distinct.set(key, item)
+    }
+    const score = (item: Item) => Object.keys(item.skills).filter(name => goals[name]).length +
+      (item.sets ?? []).filter(name => relevantSets.has(name)).length * 3
+    return [...distinct.values()].sort((a, b) => score(b) - score(a))
+  })
+  const weapons = gearOptions([choices[0]]).options
+  const requiredSets = Object.fromEntries(Object.entries(query.required).filter(([name]) => setRules[name]))
+  const armorSearch = gearOptions(armorChoices, Math.min(12000, Math.max(1, limit)), requiredSets)
+  const armor = armorSearch.options
   const matches = new Map<string, Result>()
   const owned = charms.filter(c => query.owned.includes(charmLabel(c)))
   let visits = 0
@@ -220,7 +252,8 @@ export function search(query: Query, progress: (count: number) => void = () => {
             bonus: weapon.bonus + body.bonus, excess: weapon.excess + body.excess, cost: weapon.cost + body.cost
           }
           const id = key + (reverse ? '' : JSON.stringify(result.skills))
-          matches.set(id, result)
+          const previous = matches.get(id)
+          if (!previous || compare(result, previous) < 0) matches.set(id, result)
         }
       }
     }
@@ -238,5 +271,5 @@ export function search(query: Query, progress: (count: number) => void = () => {
   const results = [...matches.values()].sort((a, b) =>
     Number(Boolean(b.charm)) - Number(Boolean(a.charm)) || compare(a, b)
   )
-  return { results, incomplete, reverse, visits }
+  return { results, incomplete: incomplete || armorSearch.truncated, reverse, visits }
 }

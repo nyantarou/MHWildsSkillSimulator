@@ -15,6 +15,7 @@ type Build = { result: Result; query: Query }
 type Store = Awaited<ReturnType<typeof openStore>>
 const storePromise = openStore()
 const weaponCount = types.reduce((sum, type) => sum + equipment(type)[0].length, 0)
+const armorCount = equipment(types[0]).slice(1).flat().length
 
 function matchesItem(item: Item, filter: string) {
   const names = [item.name, ...Object.keys(item.skills), ...(item.sets ?? [])]
@@ -86,7 +87,7 @@ function App() {
       setStore(db)
       setData(db.initial)
       setStatus('')
-    }).catch(() => setStatus('DBを開けません。ブラウザの保存設定とデータの整合性を確認してください。'))
+    }).catch(error => setStatus('DBを開けません。' + (error instanceof Error ? error.message : String(error))))
     return () => worker.current?.terminate()
   }, [])
 
@@ -166,7 +167,7 @@ function App() {
       setResultCount(data.count)
       setRunning(false)
       const label = data.reverse ? '入手候補の護石' : '装備構成'
-      setMessage(label + ' ' + data.count + ' 件' + (data.incomplete ? '・探索上限に達しました。結果は一部です。' : ''))
+      setMessage(label + ' ' + data.count + ' 件' + (data.incomplete ? '・探索上限に達しました。結果は一部です。護石の必要性も未確定です。' : ''))
     }
     task.postMessage({ query: request, page: 0, size: pageSize })
   }
@@ -211,7 +212,7 @@ function App() {
   return <main>
     <header><strong>MH WILDS</strong><h1>スキルシミュレーター</h1></header>
     <nav>{pages.map((name, index) => <button key={name} aria-current={index === page} onClick={() => setPage(index)}>{name}</button>)}</nav>
-    <aside>検証版　全14武器種・武器{weaponCount}点・防具25点・鑑定護石{charms.length}種を収録。<button onClick={() => setPage(4)}>収録範囲</button></aside>
+    <aside>全14武器種・武器{weaponCount}点・防具{armorCount}点・鑑定護石{charms.length}種を収録。<button onClick={() => setPage(4)}>収録範囲</button></aside>
     {status && <p role="status">{status}</p>}
     {selected.length > 0 && <section><h2>装備比較</h2><div className="comparison">{selected.map((item, i) =>
       <article key={i}><Details build={item}/>{compare(item)}</article>
@@ -395,7 +396,7 @@ function App() {
     </section>}
     {page === 4 && <section><h2>ゲームデータ</h2>
       <p>調査対象 Ver.1.043.00.00　資料照合日 2026-12-30</p>
-      <p>固定性能の武器{weaponCount}点、ホープ・アロイα・ドシャグマα／βの防具25点、装飾品{jewels.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。最新版の実機照合、他の装備や特殊発動条件は未確認です。</p>
+      <p>固定性能の武器{weaponCount}点、防具{armorCount}点、装飾品{jewels.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。対象ブラウザはChromeとSafariです。実機照合、可変武器、特殊発動条件には未確認の範囲があります。</p>
       <p>出典　<a href="https://github.com/EXXXI/WildsSim">WildsSim</a> · <a href="https://docs.wilds.mhdb.io/">MHDB</a> · <a href="https://gamerch.com/mhwilds/937094">抽選表</a> · <a href="https://mhwilds.wiki-db.com/sim/">MH Wildsスキルシミュ(泣)</a></p>
       <p>非公式のファンツールです。</p>
       {['防具', ...types].map(type => <details key={type}><summary>{type}</summary>

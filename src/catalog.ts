@@ -1,4 +1,6 @@
 import weaponData from './weaponData.json' with { type: 'json' }
+import armorData from './armorData.json' with { type: 'json' }
+import armorJewels from './armorJewels.json' with { type: 'json' }
 
 export type Skills = Record<string, number>
 export type Slot = { kind: '武器' | '防具'; size: number }
@@ -8,19 +10,16 @@ export const parts = ['武器', '頭', '胴', '腕', '腰', '脚']
 export const skillGroups: Record<string, Record<string, Skills>> = {
   武器スキル: weaponData.groups,
   防具スキル: {
-    火力: { 力の解放: 5 },
-    '防御・耐性': { 防御: 7, 精霊の加護: 3, 気絶耐性: 3, 毒耐性: 3, 睡眠耐性: 3 },
-    '回避・行動': { 回避性能: 5, 回避距離ＵＰ: 3, 耳栓: 3, 耐震: 3, ひるみ軽減: 3, 納刀術: 3 },
-    スタミナ: { ランナー: 3, 体術: 5, スタミナ急速回復: 3 },
-    '回復・アイテム': { 体力回復量ＵＰ: 3, 早食い: 3, 満足感: 3 }
+    ...armorData.groups
   },
   'シリーズ・グループスキル': {
-    シリーズ: { 闢獣の力: 2 },
-    グループ: { 毛皮の昂揚: 1, 毛皮の誘惑: 1 }
+    シリーズ: Object.fromEntries(Object.entries(armorData.rules).filter(([, rule]) => rule.kind === 'set').map(([name, rule]) => [name, rule.pieces.length])),
+    グループ: Object.fromEntries(Object.entries(armorData.rules).filter(([, rule]) => rule.kind === 'group').map(([name, rule]) => [name, rule.pieces.length]))
   }
 }
 export const limits: Skills = Object.assign({}, ...Object.values(skillGroups).flatMap(groups => Object.values(groups)))
 export const setRules: Record<string, { pieces: number[]; effects: string[] }> = {
+  ...armorData.rules,
   闢獣の力: { pieces: [2, 4], effects: ['力自慢Ⅰ', '力自慢Ⅱ'] },
   毛皮の昂揚: { pieces: [3], effects: ['不屈'] },
   毛皮の誘惑: { pieces: [3], effects: ['陽動'] }
@@ -58,6 +57,7 @@ function doshaguma(name: string, skills: Skills, slots: number[]): Item {
 
 const additionalWeapons = weaponData.weapons as unknown as Record<string, [string, number[], Skills][]>
 const weaponJewels = weaponData.jewels as [string, number, Skills][]
+const armorParts = armorData.parts as unknown as Record<string, [string, number[], Skills, string[]][]>
 const catalog = new Map<string, Item[][]>()
 export function equipment(type: string): Item[][] {
   const cached = catalog.get(type)
@@ -93,11 +93,17 @@ export function equipment(type: string): Item[][] {
       doshaguma('グリーヴα', { 体力回復量ＵＰ: 2, 満足感: 1 }, [2, 1]),
       doshaguma('グリーヴβ', { 体力回復量ＵＰ: 1, 満足感: 1 }, [2, 1, 1])]
   ]
+  for (const [index, kind] of ['head', 'chest', 'arms', 'waist', 'legs'].entries()) {
+    const existing = new Set(gear[index + 1].map(piece => piece.name))
+    for (const [name, slots, skills, sets] of armorParts[kind]) {
+      if (!existing.has(name)) gear[index + 1].push({ ...item(name, skills, slots), sets })
+    }
+  }
   catalog.set(type, gear)
   return gear
 }
 
-export const jewels = [
+const existingArmorJewels = [
   ...weaponJewels.map(([name, size, skills]) => item(name, skills, [size], '武器')),
   item('耐絶珠【１】', { 気絶耐性: 1 }, [1]),
   item('強走珠【１】', { ランナー: 1 }, [1]),
@@ -116,6 +122,13 @@ export const jewels = [
   item('節食珠【１】', { 満足感: 1 }, [1]),
   item('早気珠【２】', { スタミナ急速回復: 1 }, [2]),
   item('全開珠【３】', { 力の解放: 1 }, [3])
+]
+export const jewels = [
+  ...existingArmorJewels.filter(jewel => !armorJewels.some(([name]) => name === jewel.name)),
+  ...armorJewels.map(entry => {
+    const [name, size, skills] = entry as unknown as [string, number, Skills]
+    return item(name, skills, [size])
+  })
 ]
 
 // WildsSim 3,7,0 と Gamerch C,G の一致行のみ。各行はレア度と枠を一体で保持する。
