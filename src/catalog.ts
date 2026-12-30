@@ -3,16 +3,24 @@ export type Slot = { kind: '武器' | '防具'; size: number }
 export type Item = { name: string; skills: Skills; slots: Slot[]; sets?: string[] }
 export type Charm = Item & { rule: string }
 export const parts = ['武器', '頭', '胴', '腕', '腰', '脚']
-export const skillGroups: Record<string, Skills> = {
-  '攻撃・会心': { 攻撃: 5, 見切り: 5, 力の解放: 5 },
-  '斬れ味・射撃': { 砥石使用高速化: 2, 弾導強化: 3 },
-  '防御・耐性': { 防御: 7, 精霊の加護: 3, 気絶耐性: 3, 毒耐性: 3, 睡眠耐性: 3 },
-  '回避・行動': { 回避性能: 5, 回避距離ＵＰ: 3, 耳栓: 3, 耐震: 3, ひるみ軽減: 3, 納刀術: 3 },
-  'スタミナ': { ランナー: 3, 体術: 5, スタミナ急速回復: 3 },
-  '回復・アイテム': { 体力回復量ＵＰ: 3, 早食い: 3, 満足感: 3 },
-  'シリーズ・グループ': { 闢獣の力: 2, 毛皮の昂揚: 1, 毛皮の誘惑: 1 }
+export const skillGroups: Record<string, Record<string, Skills>> = {
+  武器スキル: {
+    '攻撃・会心': { 攻撃: 5, 見切り: 5 },
+    '斬れ味・射撃': { 砥石使用高速化: 2, 弾導強化: 3 }
+  },
+  防具スキル: {
+    火力: { 力の解放: 5 },
+    '防御・耐性': { 防御: 7, 精霊の加護: 3, 気絶耐性: 3, 毒耐性: 3, 睡眠耐性: 3 },
+    '回避・行動': { 回避性能: 5, 回避距離ＵＰ: 3, 耳栓: 3, 耐震: 3, ひるみ軽減: 3, 納刀術: 3 },
+    スタミナ: { ランナー: 3, 体術: 5, スタミナ急速回復: 3 },
+    '回復・アイテム': { 体力回復量ＵＰ: 3, 早食い: 3, 満足感: 3 }
+  },
+  'シリーズ・グループスキル': {
+    シリーズ: { 闢獣の力: 2 },
+    グループ: { 毛皮の昂揚: 1, 毛皮の誘惑: 1 }
+  }
 }
-export const limits: Skills = Object.assign({}, ...Object.values(skillGroups))
+export const limits: Skills = Object.assign({}, ...Object.values(skillGroups).flatMap(groups => Object.values(groups)))
 export const setRules: Record<string, { pieces: number[]; effects: string[] }> = {
   闢獣の力: { pieces: [2, 4], effects: ['力自慢Ⅰ', '力自慢Ⅱ'] },
   毛皮の昂揚: { pieces: [3], effects: ['不屈'] },

@@ -204,24 +204,30 @@ function App() {
             {group === 'required' ? '必須' : '追加'} {name} {skillLabel(name, level)} ×
           </button>
         ))}</div>
-        <div className="row"><b>スキル</b><b>必須</b><b>追加</b></div>
-        {Object.entries(skillGroups).map(([title, entries]) => {
-          const rows = Object.entries(entries).filter(([name]) =>
-            (title + name + (setRules[name]?.effects.join('') ?? '')).normalize('NFKC').includes(skillFilter.trim().normalize('NFKC'))
-          )
-          if (!rows.length) return null
-          return <fieldset key={title}><legend>{title}</legend>
-            {rows.map(([name, max]) => <div className="row" key={name}>
-              <span>{name}{setRules[name] && <small>{setRules[name].pieces.join(' / ')} 部位</small>}</span>
-              {(['required', 'extra'] as const).map(group =>
-                <select key={group} aria-label={name + (group === 'required' ? ' 必須' : ' 追加')}
-                  value={query[group][name] ?? 0} onChange={e => target(group, name, +e.target.value)}>
-                  <option value={0}>―</option>
-                  {Array.from({ length: max }, (_, i) => <option value={i + 1} key={i}>{skillLabel(name, i + 1)}</option>)}
-                </select>
-              )}
-            </div>)}
-          </fieldset>
+        {Object.entries(skillGroups).map(([category, groups]) => {
+          const fields = Object.entries(groups).flatMap(([title, entries]) => {
+            const rows = Object.entries(entries).filter(([name]) =>
+              (category + title + name + (setRules[name]?.effects.join('') ?? '')).normalize('NFKC').includes(skillFilter.trim().normalize('NFKC'))
+            )
+            if (!rows.length) return []
+            return <fieldset key={title}><legend>{title}</legend>
+              {rows.map(([name, max]) => <div className="row" key={name}>
+                <span>{name}{setRules[name] && <small>{setRules[name].pieces.join(' / ')} 部位</small>}</span>
+                {(['required', 'extra'] as const).map(group =>
+                  <select key={group} aria-label={name + (group === 'required' ? ' 必須' : ' 追加')}
+                    value={query[group][name] ?? 0} onChange={e => target(group, name, +e.target.value)}>
+                    <option value={0}>―</option>
+                    {Array.from({ length: max }, (_, i) => <option value={i + 1} key={i}>{skillLabel(name, i + 1)}</option>)}
+                  </select>
+                )}
+              </div>)}
+            </fieldset>
+          })
+          if (!fields.length) return null
+          return <div className="skillCategory" role="group" aria-label={category} key={category}>
+            <div className="row"><h3>{category}</h3><b>必須</b><b>追加</b></div>
+            {fields}
+          </div>
         })}
         <details><summary>装備の固定・除外</summary>
           {equipment(query.type).map((items, i) => <div key={i}>

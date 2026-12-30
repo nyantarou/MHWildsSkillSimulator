@@ -31,6 +31,14 @@ async function launch() {
 
 try {
   let page = await launch()
+  const weapon = page.getByRole('group', { name: '武器スキル', exact: true })
+  const armor = page.getByRole('group', { name: '防具スキル', exact: true })
+  assert.equal(await weapon.getByLabel('見切り 必須').count(), 1)
+  assert.equal(await armor.getByLabel('力の解放 必須').count(), 1)
+  assert.equal(await weapon.getByLabel('力の解放 必須').count(), 0)
+  await page.getByLabel('スキル検索').fill('防具スキル')
+  assert.equal(await weapon.count(), 0)
+  assert.equal(await armor.getByLabel('気絶耐性 追加').inputValue(), '3')
   await page.getByLabel('スキル検索').fill('攻撃・会心')
   await page.getByLabel('見切り 必須').selectOption('5')
   await page.getByLabel('スキル検索').fill('')

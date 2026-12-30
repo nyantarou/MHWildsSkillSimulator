@@ -30,6 +30,10 @@ section > input, section > select { margin: .3rem 0; width: 100% }
 .row { display: grid; grid-template-columns: 1fr 5rem 5rem; gap: .45rem; align-items: center; margin: .5rem 0 }
 .row b { text-align: center }
 fieldset { border: 0; min-width: 0; margin: 1rem 0; padding: 0 }
+.skillCategory { margin-top: 1.3rem }
+.skillCategory > .row { background: #203732; color: white; padding: .45rem .5rem; border-radius: 6px }
+.skillCategory h3 { margin: 0 }
+.skillCategory fieldset { margin-top: .5rem }
 legend { width: 100%; background: #edf3ed; color: #195442; border-left: 3px solid #378567; font-weight: 650; padding: .35rem .6rem }
 .row small { display: block; color: #506a61 }
 .skillTools, .pager { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
