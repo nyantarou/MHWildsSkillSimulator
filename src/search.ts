@@ -1,4 +1,4 @@
-import { allCharms, charms, craftedCharms, charmLabel, equipment, gogmaWeapon, jewels, limits, setRules, skillGroups, type GogmaConfig, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
+import { allCharms, charms, craftedCharms, charmLabel, equipment, upgradedArmor, gogmaWeapon, jewels, limits, setRules, skillGroups, type GogmaConfig, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
 
 export type Query = {
   type: string
@@ -12,6 +12,7 @@ export type Query = {
   stock?: Skills
   customCharms?: Charm[]
   gogma?: GogmaConfig
+  limitBreak?: boolean
 }
 export type Result = {
   gear: Item[]
@@ -157,9 +158,23 @@ function distinctGear(options: Gear[]) {
   return [...distinct.values()]
 }
 
-function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = [], hardGoals: Skills = {}) {
+function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = [], hardGoals: Skills = {}) {
   const options: Gear[] = []
   let truncated = false
+  // 珠で補えない技能を多く持つ部位から調べ、残りの部位で届かない候補を早く除く。
+  const order = parts.map((items, index) => ({
+    index, items,
+    priority: Object.keys(hardGoals).reduce((sum, name) =>
+      sum + Math.max(0, ...items.map(item => item.skills[name] ?? 0)), 0)
+  })).sort((a, b) => b.priority - a.priority)
+  const choices = order.map(part => part.items)
+  const sets = Object.entries(requiredSets).map(([name, level]) => {
+    const remaining = Array(choices.length + 1).fill(0) as number[]
+    for (let i = choices.length - 1; i >= 0; i--) {
+      remaining[i] = remaining[i + 1] + Number(choices[i].some(piece => piece.sets?.includes(name)))
+    }
+    return { name, needed: setRules[name].pieces[level - 1] - Number(initialSets.includes(name)), remaining }
+  })
   const bounds = Object.entries(hardGoals).map(([name, level]) => {
     const remaining = Array(choices.length + 1).fill(0) as number[]
     for (let i = choices.length - 1; i >= 0; i--) {
@@ -172,11 +187,8 @@ function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}
       const have = gear.reduce((sum, item) => sum + (item.skills[name] ?? 0), 0)
       if (have + remaining[gear.length] < level) return
     }
-    for (const [name, level] of Object.entries(requiredSets)) {
-      const needed = setRules[name].pieces[level - 1]
-      const count = Number(initialSets.includes(name)) + gear.filter(item => item.sets?.includes(name)).length
-      const remaining = choices.slice(gear.length).filter(items => items.some(item => item.sets?.includes(name))).length
-      if (count + remaining < needed) return
+    for (const { name, needed, remaining } of sets) {
+      if (gear.filter(item => item.sets?.includes(name)).length + remaining[gear.length] < needed) return
     }
     if (options.length >= limit) {
       truncated = true
@@ -184,7 +196,9 @@ function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}
     }
     if (gear.length === choices.length) {
       const carrier: Item = { name: '', skills: {}, slots: [], sets: initialSets }
-      options.push({ gear, total: equipmentSkills(initialSets.length ? [carrier, ...gear] : gear), slots: gear.flatMap(item => item.slots) })
+      const ordered = gear.slice()
+      order.forEach(({ index }, i) => { ordered[index] = gear[i] })
+      options.push({ gear: ordered, total: equipmentSkills(initialSets.length ? [carrier, ...ordered] : ordered), slots: ordered.flatMap(item => item.slots) })
       return
     }
     const items = choices[gear.length]
@@ -205,7 +219,7 @@ export function search(query: Query, progress: (count: number) => void = () => {
   const weapon = query.gogma && gogmaWeapon(query.type, query.gogma)
   const choices = catalog.map((items, index) => (index === 0 && weapon ? [weapon] : items).filter(item =>
     (!query.fixed[index] || item.name === query.fixed[index]) && !query.excluded.includes(item.name)
-  ))
+  ).map(item => index && query.limitBreak !== false ? upgradedArmor(item) : item))
   const goals = { ...query.required, ...query.extra }
   const relevantSets = new Set(Object.keys(goals).filter(name => setRules[name]))
   const armorChoices = choices.slice(1).map(items => {
@@ -259,6 +273,35 @@ export function search(query: Query, progress: (count: number) => void = () => {
     const slotOptions = [0, 1, 2, 3].map(size => candidates.filter(j => j.slots[0].size <= size))
     const cache = new Map<string, Half[]>()
     const recipes = new Map<string, Pick<Half, 'used' | 'cost'>[]>()
+    // 単独の技能を1Lvずつ補う場合、必要な珠は一意に決まる。
+    const singleJewels = new Map<string, Item>()
+    const direct = kind === '防具' && !extra.length && candidates.every(jewel => {
+      const entries = Object.entries(jewel.skills)
+      const [name, level] = entries[0]
+      if (entries.length !== 1 || level !== 1 || singleJewels.has(name)) return false
+      singleJewels.set(name, jewel)
+      return true
+    })
+    const requirements = required.map(([name, level]) => ({ name, level, jewel: singleJewels.get(name) }))
+      .sort((a, b) => (b.jewel?.slots[0].size ?? 0) - (a.jewel?.slots[0].size ?? 0))
+
+    function fillRequired(total: Skills, slots: number[]) {
+      const used: Skills = {}
+      let cost = 0
+      for (const { name, level, jewel } of requirements) {
+        const count = level - (total[name] ?? 0)
+        if (count <= 0) continue
+        if (!jewel || count > (query.stock?.[jewel.name] ?? Infinity)) return []
+        for (let i = 0; i < count; i++) {
+          const index = slots.findLastIndex(size => size >= jewel.slots[0].size)
+          if (index < 0) return []
+          cost += slots[index]
+          slots.splice(index, 1)
+        }
+        used[jewel.name] = count
+      }
+      return [{ used, cost }]
+    }
     const maximum: Skills = {}
     for (const [key] of required) {
       maximum[key] = Math.max(0, ...options.map(option => option.total[key] ?? 0))
@@ -327,7 +370,7 @@ export function search(query: Query, progress: (count: number) => void = () => {
         for (const [name, level] of fixed) base[name] = (base[name] ?? 0) + level
         if (required.some(([name, level]) => (base[name] ?? 0) < level && !candidates.some(j => j.skills[name]))) continue
         const available = [...option.slots.map(slot => slot.size), ...slots].sort((a, b) => b - a)
-        const recipes = decorate({ ...base }, available)
+        const recipes = direct ? fillRequired(base, available) : decorate({ ...base }, available)
         for (const { used, cost } of recipes) {
           const levels = { ...base }
           for (const [name, count] of Object.entries(used)) {

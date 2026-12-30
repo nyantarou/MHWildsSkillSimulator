@@ -1,5 +1,6 @@
 import weaponData from './weaponData.json' with { type: 'json' }
 import armorData from './armorData.json' with { type: 'json' }
+import upgrades from './armorUpgrades.json' with { type: 'json' }
 import armorJewels from './armorJewels.json' with { type: 'json' }
 import craftedData from './craftedCharms.json' with { type: 'json' }
 
@@ -8,6 +9,11 @@ export type Slot = { kind: '武器' | '防具'; size: number }
 export type Item = { name: string; skills: Skills; slots: Slot[]; sets?: string[] }
 export type Charm = Item & { rule: string }
 export const parts = ['武器', '頭', '胴', '腕', '腰', '脚']
+export const upgradeSlots: Record<string, number[]> = upgrades
+export function upgradedArmor(piece: Item): Item {
+  const sizes = upgradeSlots[piece.name]
+  return sizes ? { ...piece, name: piece.name + '（限界突破）', slots: sizes.map(size => ({ kind: '防具', size })) } : piece
+}
 export const skillGroups: Record<string, Record<string, Skills>> = {
   武器スキル: weaponData.groups,
   防具スキル: {

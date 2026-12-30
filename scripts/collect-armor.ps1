@@ -42,6 +42,7 @@ foreach ($s in $skills | Where-Object {$_.kind -in @('set','group') -and $_.rank
 }
 $kinds=@{HEAD='head';BODY='chest';ARM='arms';WST='waist';LEG='legs'}
 $result=@{}
+$upgrades=[ordered]@{}
 foreach ($part in $kinds.Keys) {
   $result[$kinds[$part]]=[System.Collections.Generic.List[object]]::new()
   foreach ($row in (csv ('EQUIP_'+$part))) {
@@ -54,6 +55,11 @@ foreach ($part in $kinds.Keys) {
     $sets=@()
     $raw=@{}
     for ($i=13;$i -lt 27;$i+=2) {if ($v[$i]) {$raw[$v[$i]]=[int]$v[$i+1]}}
+    # WildsSimのラギア行にはグループ欄がない。MHDBの種別とα/βを照合して補う。
+    if ($a.name -match '^ラギア(ヘルム|メイル|アーム|コイル|グリーヴ)(α|β)$') {
+      $group = if ($Matches[2] -eq 'α') {'革細工の柔性'} else {'革細工の滑性'}
+      if (!$raw.ContainsKey($group)) {$raw[$group]=1}
+    }
     $valid=$true
     foreach ($s in $a.skills) {
       $name=$s.skill.name
@@ -67,6 +73,15 @@ foreach ($part in $kinds.Keys) {
     }
     if (!$valid -or $raw.Count -ne ($normal.Count+$sets.Count)) {continue}
     $result[$kinds[$part]].Add(@($a.name, [int[]]$slots, $normal, [string[]]$sets))
+    # 上位の限界突破。左からレア5は3枠、レア6は2枠を1段階ずつ強化する。
+    if ($a.rank -eq 'high' -and $a.rarity -in 5,6 -and $a.rarity -eq [int]$v[1]) {
+      $sizes = [int[]]($slots + @(0,0,0))[0..2]
+      $count = if ($a.rarity -eq 5) {3} else {2}
+      for ($i=0; $i -lt $count; $i++) {
+        if ($sizes[$i] -lt 3) {$sizes[$i]++}
+      }
+      $upgrades[$a.name] = [int[]]@($sizes | Where-Object {$_ -gt 0})
+    }
   }
 }
 $out=@('{','  "groups": '+(ConvertTo-Json $groups -Depth 8 -Compress)+',','  "rules": '+(ConvertTo-Json $rules -Depth 8 -Compress)+',','  "parts": {')
@@ -79,4 +94,8 @@ foreach ($key in $keys) {
 }
 $out+=@('  }','}')
 Set-Content -LiteralPath src/armorData.json -Encoding utf8 -Value $out
+$lines = foreach ($name in ($upgrades.Keys | Sort-Object)) {
+  '  "' + $name + '": [' + ($upgrades[$name] -join ',') + ']'
+}
+Set-Content -LiteralPath src/armorUpgrades.json -Encoding utf8 -Value ("{`n"+($lines -join ",`n")+"`n}")
 $result.GetEnumerator() | ForEach-Object {"$($_.Key) $($_.Value.Count)"}

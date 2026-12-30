@@ -12,7 +12,7 @@ import './style.css'
 const pages = ['装備検索', '所持品', '保存済み', 'バックアップ', 'データ情報']
 const defaults: Query = {
   type: types[0], required: { 攻撃: 5, ランナー: 3 }, extra: { 気絶耐性: 3 },
-  fixed: [], excluded: [], owned: [], fixedCharm: '', onlyOwned: false
+  fixed: [], excluded: [], owned: [], fixedCharm: '', onlyOwned: false, limitBreak: true
 }
 type Build = { result: Result; query: Query }
 type Store = Awaited<ReturnType<typeof openStore>>
@@ -290,6 +290,7 @@ function App() {
             {fields}
           </div>
         })}
+        <label><input type="checkbox" checked={query.limitBreak !== false} onChange={e => setQuery({ ...query, limitBreak: e.target.checked })}/>防具の限界突破を反映（レア5・6）</label>
         <details><summary>装備の固定・除外</summary>
           <input type="search" placeholder="装備名・スキルで絞り込み" aria-label="装備検索" value={equipmentFilter} onChange={e => setEquipmentFilter(e.target.value)}/>
           {equipment(query.type).map((items, i) => {
@@ -403,7 +404,7 @@ function App() {
           <button onClick={() => {
             const saved = JSON.parse(json)
             stop('')
-            setQuery(saved.query)
+            setQuery({ limitBreak: true, ...saved.query })
             setStock(saved.stock)
             setSkillFilter('')
             setPage(0)
@@ -437,6 +438,7 @@ function App() {
     {page === 4 && <section><h2>ゲームデータ</h2>
       <p>調査対象 Ver.1.043.00.00　資料照合日 2026-12-30</p>
       <p>固定性能の武器{weaponCount}点、防具{armorCount}点、装飾品{jewels.length}点、生産護石{allCharms.length - charms.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。対象ブラウザはChromeとSafariです。実機照合、可変武器、特殊発動条件には未確認の範囲があります。</p>
+      <p>防具一覧は強化前の枠を表示します。検索では上位レア5・6の限界突破後の枠を標準で使用します。<a href="https://gamewith.jp/mhwilds/536246">限界突破のスロット増加表</a></p>
       <p>出典　<a href="https://github.com/EXXXI/WildsSim">WildsSim</a> · <a href="https://docs.wilds.mhdb.io/">MHDB</a> · <a href="https://gamerch.com/mhwilds/937094">抽選表</a> · <a href="https://mhwilds.wiki-db.com/sim/">MH Wildsスキルシミュ(泣)</a></p>
       <p>非公式のファンツールです。</p>
       {['防具', ...types].map(type => <details key={type}><summary>{type}</summary>

@@ -1,0 +1,38 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { charmLabel } from '../src/catalog.ts'
+import { parseCharmFields, wikiSlotMapping } from '../src/charmImport.ts'
+import { placements, search } from '../src/search.ts'
+import { empty, fromJSON, toJSON } from '../src/db.ts'
+
+test('巨戟スラッシュアックスでラギアβと限界突破した腕の19条件を満たす', () => {
+  const fields = '高速変形,3,弱点特効,1,,0,1,1,0,1,0,0'.split(',')
+  const { charm } = parseCharmFields(fields, wikiSlotMapping)
+  const query = {
+    type: 'スラッシュアックス', gogma: { series: '闢獣の力', group: 'ヌシの魂' },
+    required: {
+      鎖刃刺撃: 2, 属性変換: 3, 連撃: 1, 渾身: 3, 弱点特効: 5, 逆襲: 2, 気絶耐性: 3,
+      耳栓: 2, 緩衝: 1, 早食い: 1, 回避距離ＵＰ: 2, 攻撃: 4, 超会心: 3, 達人芸: 1,
+      高速変形: 3, 闢獣の力: 1, 海竜の渦雷: 1, ヌシの魂: 1, 属性やられ耐性: 3
+    },
+    extra: {}, fixed: [], excluded: [], fixedCharm: '', onlyOwned: true, limitBreak: true,
+    customCharms: [charm], owned: [charmLabel(charm)]
+  }
+  const armor = ['ラギアヘルムβ', 'シュバルカメイルγ', 'ドシャグマアームβ', 'ラギアコイルβ', 'シュバルカグリーヴγ']
+  const results = search(query, undefined, 1000000, 200).results
+  const result = results.find(r => r.gear[3].name === 'ドシャグマアームβ（限界突破）')
+  assert.ok(result)
+  assert.deepEqual(result.gear.slice(1).map(item => item.name.replace('（限界突破）', '')), armor)
+  for (const [name, level] of Object.entries(query.required)) assert.equal(result.skills[name], level)
+  assert.deepEqual(result.used, {
+    '達芸珠【３】': 1, '超心珠Ⅲ【３】': 1, '攻撃珠Ⅲ【３】': 1, '攻撃珠【１】': 1,
+    '痛撃珠【３】': 3, '逆襲珠【２】': 2, '緩衝珠【１】': 1, '跳躍珠【２】': 2,
+    '連撃珠【３】': 1, '防音珠【２】': 2, '早食珠【１】': 1, '耐絶珠【１】': 2
+  })
+  assert.ok(placements(result.gear, result.charm, result.used))
+  const fixed = { ...query, fixed: ['', ...armor] }
+  assert.equal(search({ ...fixed, limitBreak: false }).results.length, 0)
+  assert.ok(search(fixed).results.length)
+  const records = { ...empty(), builds: { test: JSON.stringify({ query: fixed, result }) } }
+  assert.deepEqual(fromJSON(toJSON(records)), records)
+})
