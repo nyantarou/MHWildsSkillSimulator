@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultGogma, parseGogmaSelection, parseSkillSelection } from '../src/skillPreferences.ts'
+import { defaultGogma, parseGogmaSelection, parseSkillSelection, parseWeaponType } from '../src/skillPreferences.ts'
+
+test('武器種を復元し、未保存や未知の値は大剣に戻す', () => {
+  assert.equal(parseWeaponType('スラッシュアックス'), 'スラッシュアックス')
+  assert.equal(parseWeaponType(null), '大剣')
+  assert.equal(parseWeaponType('未知の武器'), '大剣')
+})
 
 test('巨戟アーティアの付与スキルだけを復元し、無効な組み合わせは初期値に戻す', () => {
   const pair = { series: '闢獣の力', group: 'ヌシの魂' }

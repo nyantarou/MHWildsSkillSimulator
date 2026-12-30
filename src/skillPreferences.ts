@@ -1,9 +1,14 @@
-import { limits, validGogma, type GogmaConfig, type Skills } from './catalog.ts'
+import { limits, types, validGogma, type GogmaConfig, type Skills } from './catalog.ts'
 
 export type SkillSelection = { required: Skills; extra: Skills }
 export const skillPreferenceKey = 'MHWildsSkillSimulator.skillSelection.v1'
 export const gogmaPreferenceKey = 'MHWildsSkillSimulator.gogmaSelection.v1'
+export const weaponTypeKey = 'MHWildsSkillSimulator.weaponType.v1'
 export const defaultGogma = { series: '黒蝕竜の力', group: 'ヌシの魂' }
+
+export function parseWeaponType(value: string | null) {
+  return value && types.includes(value) ? value : types[0]
+}
 
 export function parseGogmaSelection(text: string | null): GogmaConfig {
   try {

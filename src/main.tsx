@@ -9,7 +9,7 @@ import { CharmImporter } from './CharmImporter'
 import { ExtraGoals, SlotSkills } from './SlotSkills'
 import { BuildMetrics, WeaponInputs } from './BuildMetrics'
 import { addJewel } from './slotChoices'
-import { defaultGogma, gogmaPreferenceKey, parseGogmaSelection, parseSkillSelection, skillPreferenceKey } from './skillPreferences'
+import { defaultGogma, gogmaPreferenceKey, parseGogmaSelection, parseSkillSelection, parseWeaponType, skillPreferenceKey, weaponTypeKey } from './skillPreferences'
 import './style.css'
 
 const pages = ['装備検索', '所持品', '保存済み', 'バックアップ', 'データ情報']
@@ -69,7 +69,8 @@ function App() {
   const [query, setQuery] = useState<Query>(() => {
     try {
       const gogma = parseGogmaSelection(localStorage.getItem(gogmaPreferenceKey))
-      return { ...defaults, ...parseSkillSelection(localStorage.getItem(skillPreferenceKey)), gogma }
+      const type = parseWeaponType(localStorage.getItem(weaponTypeKey))
+      return { ...defaults, ...parseSkillSelection(localStorage.getItem(skillPreferenceKey)), type, gogma }
     }
     catch { return defaults }
   })
@@ -116,6 +117,11 @@ function App() {
       localStorage.setItem(skillPreferenceKey, JSON.stringify({ required: query.required, extra: query.extra }))
     } catch { /* ブラウザが保存を禁止している場合も検索は利用できる。 */ }
   }, [query.required, query.extra])
+  useEffect(() => {
+    try {
+      localStorage.setItem(weaponTypeKey, query.type)
+    } catch { /* 保存が禁止されている場合も武器種は選択できる。 */ }
+  }, [query.type])
   useEffect(() => {
     if (!query.gogma) return
     const { series, group } = query.gogma
@@ -241,7 +247,7 @@ function App() {
       const records = await db.replace(file, undo)
       stop('')
       setSelected([])
-      setQuery(file || undo ? { ...defaults, gogma: lastGogma.current } : defaults)
+      setQuery(file || undo ? { ...defaults, type: query.type, gogma: lastGogma.current } : defaults)
       clearCharm()
       return records
     }, 'データを更新しました')
