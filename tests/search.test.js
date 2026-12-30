@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { charms, charmLabel } from '../src/catalog.ts'
-import { search } from '../src/search.ts'
+import { charms, charmLabel, equipment, types, limits, jewels } from '../src/catalog.ts'
+import { equipmentSkills, search } from '../src/search.ts'
 
 const base = {
   type: '大剣', required: {}, extra: {}, fixed: [], excluded: [],
@@ -52,4 +52,43 @@ test('所持護石と追加スキルの優先順位、探索上限', () => {
   assert.equal(first.bonus, 2)
   assert.equal(first.charm, charms[0])
   assert.equal(search(query, undefined, 1).incomplete, true)
+})
+
+test('14武器種のホープ武器と装備・護石の技能参照が有効', () => {
+  assert.equal(types.length, 14)
+  const weapons = types.flatMap(type => equipment(type)[0])
+  assert.equal(new Set(weapons.map(w => w.name)).size, 70)
+  assert.deepEqual(equipment('弓')[0][4].skills, { 弾導強化: 3, 見切り: 1 })
+  assert.equal(new Set(charms.map(charmLabel)).size, 234)
+  for (const item of [...weapons, ...equipment('大剣').slice(1).flat(), ...charms, ...jewels]) {
+    for (const [name, level] of Object.entries(item.skills)) assert.ok(level > 0 && level <= limits[name])
+  }
+})
+
+test('ドシャグマのシリーズはαとβを合算し、グループは別々に判定する', () => {
+  const parts = equipment('大剣').slice(1)
+  const alpha = parts.map(items => items[3])
+  const beta = parts.map(items => items[4])
+  assert.equal(equipmentSkills(alpha.slice(0, 1)).闢獣の力, undefined)
+  assert.equal(equipmentSkills(alpha.slice(0, 2)).闢獣の力, 1)
+  assert.equal(equipmentSkills(alpha.slice(0, 2)).毛皮の昂揚, undefined)
+  const mixed = [alpha[0], beta[1], alpha[2], beta[3], alpha[4]]
+  assert.equal(equipmentSkills(mixed).闢獣の力, 2)
+  assert.equal(equipmentSkills(mixed).毛皮の昂揚, 1)
+  assert.equal(equipmentSkills(mixed).毛皮の誘惑, undefined)
+  assert.equal(equipmentSkills(beta).毛皮の誘惑, 1)
+  const fixed = ['ホープブレイドⅠ', ...mixed.map(item => item.name)]
+  assert.equal(search({ ...base, fixed, required: { 毛皮の誘惑: 1 } }).results.length, 0)
+  assert.equal(search({ ...base, fixed, required: { 闢獣の力: 2, 毛皮の昂揚: 1 } }).results.length, 1)
+})
+
+test('複合珠の両技能を加算し、同じスキルの追加目標が低くても必須を満たす', () => {
+  const fixed = ['ホープブレイドⅤ', ...equipment('大剣').slice(1).map(items => items[0].name)]
+  const result = search({
+    ...base, fixed, required: { 見切り: 2, 砥石使用高速化: 2 }, extra: { 見切り: 1 },
+    stock: { '研磨・達人珠【３】': 1 }
+  }).results[0]
+  assert.equal(result.skills.見切り, 2)
+  assert.equal(result.skills.砥石使用高速化, 2)
+  assert.deepEqual(result.used, { '研磨・達人珠【３】': 1 })
 })

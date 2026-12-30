@@ -29,6 +29,17 @@ input[type=checkbox] { accent-color: #135d49; width: 1.1rem; height: 1.1rem }
 section > input, section > select { margin: .3rem 0; width: 100% }
 .row { display: grid; grid-template-columns: 1fr 5rem 5rem; gap: .45rem; align-items: center; margin: .5rem 0 }
 .row b { text-align: center }
+fieldset { border: 0; min-width: 0; margin: 1rem 0; padding: 0 }
+legend { width: 100%; background: #edf3ed; color: #195442; border-left: 3px solid #378567; font-weight: 650; padding: .35rem .6rem }
+.row small { display: block; color: #506a61 }
+.skillTools, .pager { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
+.skillTools input { min-width: 0; flex: 1; width: 100% }
+.skills button { background: #edf3ed; font-size: .84rem; margin: 0; padding: .25rem .5rem }
+.pager { justify-content: space-between }
+.pager label { font-size: .9rem; margin: 0 }
+.pager button { margin: 0 }
+.pager span { font-size: .9rem }
+.charmFilter { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)) }
 summary { cursor: pointer; color: #135d49; font-weight: 600; padding: .5rem 0 }
 dl div { display: grid; grid-template-columns: 4.5rem 1fr; gap: .35rem; padding: .23rem 0 }
 dt { color: #526762 }
@@ -41,6 +52,7 @@ a { color: #13614d }
   section { padding: 1rem }
   .layout, .comparison { grid-template-columns: minmax(0, 1fr) }
   nav button { padding: .5rem }
-  .row { grid-template-columns: 1fr 4.5rem 4.5rem; font-size: .92rem }
+  .row { grid-template-columns: 1fr 4.75rem 4.75rem; font-size: .92rem }
+  .skillTools input { flex-basis: 10rem }
   select { padding: .45rem .25rem }
 }

@@ -1,36 +1,82 @@
 export type Skills = Record<string, number>
 export type Slot = { kind: '武器' | '防具'; size: number }
-export type Item = { name: string; skills: Skills; slots: Slot[] }
+export type Item = { name: string; skills: Skills; slots: Slot[]; sets?: string[] }
 export type Charm = Item & { rule: string }
 export const parts = ['武器', '頭', '胴', '腕', '腰', '脚']
-export const limits: Skills = {
-  攻撃: 5, 見切り: 5, 砥石使用高速化: 2, 気絶耐性: 3,
-  精霊の加護: 3, ランナー: 3, 毒耐性: 3, 睡眠耐性: 3
+export const skillGroups: Record<string, Skills> = {
+  '攻撃・会心': { 攻撃: 5, 見切り: 5, 力の解放: 5 },
+  '斬れ味・射撃': { 砥石使用高速化: 2, 弾導強化: 3 },
+  '防御・耐性': { 防御: 7, 精霊の加護: 3, 気絶耐性: 3, 毒耐性: 3, 睡眠耐性: 3 },
+  '回避・行動': { 回避性能: 5, 回避距離ＵＰ: 3, 耳栓: 3, 耐震: 3, ひるみ軽減: 3, 納刀術: 3 },
+  'スタミナ': { ランナー: 3, 体術: 5, スタミナ急速回復: 3 },
+  '回復・アイテム': { 体力回復量ＵＰ: 3, 早食い: 3, 満足感: 3 },
+  'シリーズ・グループ': { 闢獣の力: 2, 毛皮の昂揚: 1, 毛皮の誘惑: 1 }
 }
-export const types = ['大剣', 'チャージアックス']
+export const limits: Skills = Object.assign({}, ...Object.values(skillGroups))
+export const setRules: Record<string, { pieces: number[]; effects: string[] }> = {
+  闢獣の力: { pieces: [2, 4], effects: ['力自慢Ⅰ', '力自慢Ⅱ'] },
+  毛皮の昂揚: { pieces: [3], effects: ['不屈'] },
+  毛皮の誘惑: { pieces: [3], effects: ['陽動'] }
+}
+export const skillLabel = (name: string, level: number) =>
+  setRules[name]?.effects[level - 1] ?? 'Lv' + level
+const weaponNames: Record<string, string> = {
+  大剣: 'ブレイド', 太刀: 'エッジ', 片手剣: 'ソード', 双剣: 'ダガー',
+  ハンマー: 'ハンマー', 狩猟笛: 'ホルン', ランス: 'ランス', ガンランス: 'ガンランス',
+  スラッシュアックス: 'アックス', チャージアックス: 'アームズ', 操虫棍: 'ロッド',
+  ライトボウガン: 'バレット', ヘビィボウガン: 'キャノン', 弓: 'ボウ'
+}
+export const types = Object.keys(weaponNames)
 const stages = ['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ']
 const weaponSkills: Skills[] = [
   {}, { 砥石使用高速化: 1 }, { 砥石使用高速化: 1, 見切り: 1 },
   { 砥石使用高速化: 2, 見切り: 1 }, { 砥石使用高速化: 2, 見切り: 1 }
 ]
 const weaponSlots = [[], [], [], [2, 1], [3, 2]]
+const rangedSkills: Skills[] = [
+  {}, { 弾導強化: 1 }, { 弾導強化: 1, 見切り: 1 },
+  { 弾導強化: 2, 見切り: 1 }, { 弾導強化: 3, 見切り: 1 }
+]
 
 function item(name: string, skills: Skills, sizes: number[] = [], kind: Slot['kind'] = '防具'): Item {
   return { name, skills, slots: sizes.map(size => ({ size, kind })) }
 }
 
+function doshaguma(name: string, skills: Skills, slots: number[]): Item {
+  return {
+    ...item('ドシャグマ' + name, skills, slots),
+    sets: ['闢獣の力', name.endsWith('α') ? '毛皮の昂揚' : '毛皮の誘惑']
+  }
+}
+
 export function equipment(type: string): Item[][] {
-  const prefix = type === '大剣' ? 'ホープブレイド' : 'ホープアームズ'
+  const prefix = 'ホープ' + weaponNames[type]
+  const skills = ['ライトボウガン', 'ヘビィボウガン', '弓'].includes(type) ? rangedSkills : weaponSkills
   const weapons = types.includes(type) ? stages.map((stage, index) =>
-    item(prefix + stage, weaponSkills[index], weaponSlots[index], '武器')
+    item(prefix + stage, skills[index], weaponSlots[index], '武器')
   ) : []
   return [
     weapons,
-    [item('ホープマスク', { 気絶耐性: 1 }), item('ホープマスクα', { 精霊の加護: 2 }, [1])],
-    [item('ホープメイル', { 精霊の加護: 1 }), item('ホープメイルα', { 毒耐性: 1 }, [1, 1])],
-    [item('ホープアーム', { 精霊の加護: 1 }), item('ホープアームα', { 睡眠耐性: 1 }, [1, 1])],
-    [item('ホープコイル', { 気絶耐性: 1 }), item('ホープコイルα', { 精霊の加護: 1, 気絶耐性: 1 }, [1])],
-    [item('ホープグリーヴ', { 精霊の加護: 1 }), item('ホープグリーヴα', { 気絶耐性: 2 }, [1])]
+    [item('ホープマスク', { 気絶耐性: 1 }), item('ホープマスクα', { 精霊の加護: 2 }, [1]),
+      item('アロイヘルムα', { 納刀術: 1 }, [1, 1]),
+      doshaguma('ヘルムα', { 気絶耐性: 1, 満足感: 2 }, [2, 1]),
+      doshaguma('ヘルムβ', { 気絶耐性: 1, 満足感: 1 }, [2, 1, 1])],
+    [item('ホープメイル', { 精霊の加護: 1 }), item('ホープメイルα', { 毒耐性: 1 }, [1, 1]),
+      item('アロイメイルα', { ひるみ軽減: 2 }, [1]),
+      doshaguma('メイルα', { スタミナ急速回復: 1, 力の解放: 1 }, [1]),
+      doshaguma('メイルβ', { 力の解放: 1 }, [1, 1, 1])],
+    [item('ホープアーム', { 精霊の加護: 1 }), item('ホープアームα', { 睡眠耐性: 1 }, [1, 1]),
+      item('アロイアームα', { 耐震: 1 }, [1, 1]),
+      doshaguma('アームα', { スタミナ急速回復: 1, 気絶耐性: 2 }, [2]),
+      doshaguma('アームβ', { スタミナ急速回復: 1, 気絶耐性: 1 }, [2, 1])],
+    [item('ホープコイル', { 気絶耐性: 1 }), item('ホープコイルα', { 精霊の加護: 1, 気絶耐性: 1 }, [1]),
+      item('アロイコイルα', { 納刀術: 1, 耐震: 1 }, [1]),
+      doshaguma('コイルα', { 力の解放: 2 }, [1]),
+      doshaguma('コイルβ', { 力の解放: 1 }, [2, 2])],
+    [item('ホープグリーヴ', { 精霊の加護: 1 }), item('ホープグリーヴα', { 気絶耐性: 2 }, [1]),
+      item('アロイグリーヴα', { 納刀術: 1, ひるみ軽減: 1 }, [1]),
+      doshaguma('グリーヴα', { 体力回復量ＵＰ: 2, 満足感: 1 }, [2, 1]),
+      doshaguma('グリーヴβ', { 体力回復量ＵＰ: 1, 満足感: 1 }, [2, 1, 1])]
   ]
 }
 
@@ -41,7 +87,29 @@ export const jewels = [
   item('研磨珠【１】', { 砥石使用高速化: 1 }, [1], '武器'),
   item('研磨珠Ⅱ【２】', { 砥石使用高速化: 2 }, [2], '武器'),
   item('耐絶珠【１】', { 気絶耐性: 1 }, [1]),
-  item('強走珠【１】', { ランナー: 1 }, [1])
+  item('強走珠【１】', { ランナー: 1 }, [1]),
+  item('達人珠【１】', { 見切り: 1 }, [1], '武器'),
+  item('達人珠Ⅱ【２】', { 見切り: 2 }, [2], '武器'),
+  item('達人珠Ⅲ【３】', { 見切り: 3 }, [3], '武器'),
+  item('射法珠【１】', { 弾導強化: 1 }, [1], '武器'),
+  item('射法珠Ⅱ【２】', { 弾導強化: 2 }, [2], '武器'),
+  item('射法珠Ⅲ【３】', { 弾導強化: 3 }, [3], '武器'),
+  item('研磨・達人珠【３】', { 砥石使用高速化: 2, 見切り: 1 }, [3], '武器'),
+  item('防御珠【１】', { 防御: 1 }, [1]),
+  item('耐毒珠【１】', { 毒耐性: 1 }, [1]),
+  item('耐眠珠【１】', { 睡眠耐性: 1 }, [1]),
+  item('体術珠【１】', { 体術: 1 }, [1]),
+  item('早食珠【１】', { 早食い: 1 }, [1]),
+  item('回避珠【２】', { 回避性能: 1 }, [2]),
+  item('跳躍珠【２】', { 回避距離ＵＰ: 1 }, [2]),
+  item('防音珠【２】', { 耳栓: 1 }, [2]),
+  item('治癒珠【１】', { 体力回復量ＵＰ: 1 }, [1]),
+  item('速納珠【１】', { 納刀術: 1 }, [1]),
+  item('耐震珠【１】', { 耐震: 1 }, [1]),
+  item('耐衝珠【１】', { ひるみ軽減: 1 }, [1]),
+  item('節食珠【１】', { 満足感: 1 }, [1]),
+  item('早気珠【２】', { スタミナ急速回復: 1 }, [2]),
+  item('全開珠【３】', { 力の解放: 1 }, [3])
 ]
 
 // WildsSim 3,7,0 と Gamerch C,G の一致行のみ。各行はレア度と枠を一体で保持する。
@@ -55,11 +123,15 @@ const rows = [
 ]
 export const charms: Charm[] = []
 for (const row of rows) {
-  for (const first of ['攻撃', '見切り']) {
-    for (const second of ['気絶耐性', '精霊の加護', 'ランナー']) {
-      const name = `レア${row.rarity}・${first} Lv3・${second} Lv3`
+  for (const first of ['攻撃', '見切り', '弾導強化']) {
+    const groupG = {
+      気絶耐性: 3, 精霊の加護: 3, ランナー: 3, 体術: 4, 防御: 4, ひるみ軽減: 3,
+      満足感: 3, 毒耐性: 3, 納刀術: 3, 体力回復量ＵＰ: 3, 睡眠耐性: 3, 早食い: 3, 耐震: 3
+    }
+    for (const [second, level] of Object.entries(groupG)) {
+      const name = `レア${row.rarity}・${first} Lv3・${second} Lv${level}`
       const slots = [...item('', {}, row.weapon, '武器').slots, ...item('', {}, row.armor).slots]
-      charms.push({ name, slots, skills: { [first]: 3, [second]: 3 }, rule: `R${row.rarity} C+G` })
+      charms.push({ name, slots, skills: { [first]: 3, [second]: level }, rule: `R${row.rarity} C+G` })
     }
   }
 }

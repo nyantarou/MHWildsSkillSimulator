@@ -56,6 +56,7 @@ function validate(value: unknown): Records {
         throw new Error('レコードが不正です')
       }
       if (name === 'settings') {
+        if (id === 'pageSize' && ['10', '20', '50'].includes(data)) continue
         if (id !== 'backupAt' || !Number.isFinite(Date.parse(data))) throw new Error('設定が不正です')
       } else if (name === 'decorations') {
         if (!jewels.some(j => j.name === id) || !Number.isSafeInteger(Number(data)) || Number(data) < 1) {
