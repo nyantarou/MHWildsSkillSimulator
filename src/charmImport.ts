@@ -2,6 +2,11 @@ import { charmLabel, limits, setRules, skillGroups, type Charm, type Slot } from
 
 export const slotMappings = ['未指定', '無視', '武器枠Lv（値）', '防具枠Lv（値）', '武器1', '武器2', '武器3', '防具1', '防具2', '防具3'] as const
 export type SlotMapping = typeof slotMappings[number]
+// 共有されたシミュレーター画面と照合した順序。各値は枠のLvで、0は空欄。
+export const wikiSlotMapping: SlotMapping[] = [
+  '防具枠Lv（値）', '防具枠Lv（値）', '防具枠Lv（値）',
+  '武器枠Lv（値）', '武器枠Lv（値）', '武器枠Lv（値）'
+]
 export type ImportedCharm = { spec: string; nickname: string; source: { fields: string[]; mapping: SlotMapping[] } }
 
 const normal = (s: string) => s.trim().normalize('NFKC')

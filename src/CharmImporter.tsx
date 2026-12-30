@@ -1,17 +1,17 @@
 import { useMemo, useState } from 'react'
 import { charmLabel } from './catalog'
-import { previewCharms, slotMappings, type ImportedCharm, type SlotMapping } from './charmImport'
+import { previewCharms, slotMappings, wikiSlotMapping, type ImportedCharm, type SlotMapping } from './charmImport'
 
 export function CharmImporter({ disabled, onImport }: { disabled: boolean; onImport: (rows: ImportedCharm[]) => Promise<boolean | undefined> }) {
   const [text, setText] = useState('')
-  const [mapping, setMapping] = useState<SlotMapping[]>(Array(6).fill('未指定'))
+  const [mapping, setMapping] = useState<SlotMapping[]>([...wikiSlotMapping])
   const rows = useMemo(() => previewCharms(text, mapping), [text, mapping])
   const ready = rows.filter(row => row.charm)
   const errors = rows.filter(row => row.error)
   const warnings = rows.filter(row => row.warnings.length)
   async function submit() {
     const values = ready.map(row => ({ spec: charmLabel(row.charm!), nickname: '', source: { fields: row.fields, mapping } }))
-    if (await onImport(values)) { setText(''); setMapping(Array(6).fill('未指定')) }
+    if (await onImport(values)) { setText(''); setMapping([...wikiSlotMapping]) }
   }
   return <details className="importer"><summary>護石をCSVで一括インポート</summary>
     <p>スキル名・Lvを3組、その後に枠情報6列の計12列を1行ずつ入力してください。重複行も別の所持品として登録します。</p>
@@ -21,7 +21,8 @@ export function CharmImporter({ disabled, onImport }: { disabled: boolean; onImp
       e.target.value = ''
     }}/></label>
     <label>貼り付けデータ<textarea rows={6} value={text} onChange={e => setText(e.target.value)} placeholder="見切り,3,気絶耐性,3,,0,1,0,0,1,0,0"/></label>
-    <p>末尾6列の意味を指定してください。値が枠Lvなら「枠Lv（値）」、枠数なら対応するLvを選びます。枠に反映しない列は「無視」を選びます。元の値は保存します。</p>
+    <p>共有画像に合わせ、末尾6列を防具枠Lv 3列、武器枠Lv 3列として設定しています。0は空き枠なしです。別形式の場合は変更できます。元の値は保存します。</p>
+    <button onClick={() => setMapping([...wikiSlotMapping])}>共有画像の設定に戻す</button>
     <button onClick={() => setMapping(Array(6).fill('無視'))}>全列を無視（スキルのみ）</button>
     <div className="charmFilter">{mapping.map((value, i) => <label key={i}>末尾 {i + 1} 列目
       <select value={value} onChange={e => setMapping(mapping.map((v, n) => n === i ? e.target.value as SlotMapping : v))}>

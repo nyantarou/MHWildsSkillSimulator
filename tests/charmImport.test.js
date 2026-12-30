@@ -1,13 +1,26 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import initSqlJs from 'sql.js'
-import { parseCharmFields, previewCharms, importedCharm } from '../src/charmImport.ts'
+import { parseCharmFields, previewCharms, importedCharm, wikiSlotMapping } from '../src/charmImport.ts'
 import { charmLabel, equipment } from '../src/catalog.ts'
 import { search } from '../src/search.ts'
 import { empty, encode, decode, toJSON, fromJSON } from '../src/db.ts'
 
 const line = '見切り,3,気絶耐性,3,,0,1,0,0,1,0,0'
 const mapping = ['防具枠Lv（値）', '無視', '無視', '武器枠Lv（値）', '無視', '無視']
+test('共有画像の防具・武器枠の並びを再現する', () => {
+  const lines = [
+    '見切り,3,気絶耐性,3,,0,1,0,0,1,0,0',
+    '達人芸,1,気絶耐性,3,,0,0,0,0,1,0,0',
+    '高速変形,3,弱点特効,1,,0,1,1,0,1,0,0',
+    '高速変形,2,業物,1,挑戦者,1,2,0,0,0,0,0',
+    '高速変形,3,精霊の加護,2,植生学,2,1,1,0,0,0,0'
+  ]
+  const slots = previewCharms(lines.join('\n'), wikiSlotMapping).map(r => r.charm.slots.map(s => s.kind + s.size))
+  assert.deepEqual(slots, [
+    ['防具1', '武器1'], ['武器1'], ['防具1', '防具1', '武器1'], ['防具2'], ['防具1', '防具1']
+  ])
+})
 test('12列を読み取り、元データを保持して検索とバックアップに使用する', async () => {
   const { charm, warnings } = parseCharmFields(line.split(','), mapping)
   assert.deepEqual(charm.skills, { 見切り: 3, 気絶耐性: 3 })
