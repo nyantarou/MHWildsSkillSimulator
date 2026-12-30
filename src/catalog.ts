@@ -31,13 +31,19 @@ export const setRules: Record<string, { pieces: number[]; effects: string[] }> =
   毛皮の昂揚: { pieces: [3], effects: ['不屈'] },
   毛皮の誘惑: { pieces: [3], effects: ['陽動'] }
 }
-export type GogmaConfig = { series: string; group: string }
+export type WeaponPower = { raw: number; affinity: number }
+export type GogmaConfig = { series: string; group: string; power?: WeaponPower }
+export function validPower(power: WeaponPower) {
+  return Boolean(power && Number.isInteger(power.raw) && power.raw > 0 && power.raw <= 999 &&
+    Number.isInteger(power.affinity) && Math.abs(power.affinity) <= 100)
+}
 export const gogmaSeries = Object.entries(armorData.rules).filter(([, r]) => r.kind === 'set').map(([name]) => name)
 export const gogmaGroups = Object.entries(armorData.rules).filter(([, r]) => r.kind === 'group').map(([name]) => name)
 export function validGogma(value: unknown): value is GogmaConfig {
   if (!value || typeof value !== 'object') return false
   const config = value as GogmaConfig
-  return gogmaSeries.includes(config.series) && gogmaGroups.includes(config.group)
+  return gogmaSeries.includes(config.series) && gogmaGroups.includes(config.group) &&
+    (config.power === undefined || validPower(config.power))
 }
 export function gogmaWeapon(type: string, config: GogmaConfig): Item {
   return {

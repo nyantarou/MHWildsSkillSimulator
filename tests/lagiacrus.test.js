@@ -4,6 +4,7 @@ import { charmLabel } from '../src/catalog.ts'
 import { parseCharmFields, wikiSlotMapping } from '../src/charmImport.ts'
 import { placements, search } from '../src/search.ts'
 import { empty, fromJSON, toJSON } from '../src/db.ts'
+import { buildStats } from '../src/buildStats.ts'
 
 test('巨戟スラッシュアックスでラギアβと限界突破した腕の19条件を満たす', () => {
   const fields = '高速変形,3,弱点特効,1,,0,1,1,0,1,0,0'.split(',')
@@ -49,6 +50,12 @@ test('巨戟スラッシュアックスでラギアβと限界突破した腕の
     '連撃珠【３】': 1, '防音珠【２】': 2, '早食珠【１】': 1, '耐絶珠【１】': 2
   })
   assert.deepEqual(result.gear[0].sets, ['闢獣の力', 'ヌシの魂'])
+  const stats = buildStats(result, query)
+  assert.deepEqual(stats.resistance, [-5, 6, 5, -3, -6])
+  assert.deepEqual(stats.power, { raw: 248, affinity: 0 })
+  assert.equal(stats.attack.normal.value.toFixed(1), '273.6')
+  assert.equal(stats.attack.weak.affinity, 60)
+  assert.equal(stats.attack.weak.value.toFixed(1), '329.4')
   const layout = placements(result.gear, result.charm, result.used)
   assert.deepEqual(layout[0].map(slot => slot.size), [3, 3, 3])
   assert.deepEqual(layout[0].map(slot => slot.jewel).sort(), ['達芸珠【３】', '超心珠Ⅲ【３】', '攻撃珠Ⅲ【３】'].sort())

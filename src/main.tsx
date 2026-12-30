@@ -7,6 +7,7 @@ import { placements, type Query, type Result } from './search'
 import { importedCharm } from './charmImport'
 import { CharmImporter } from './CharmImporter'
 import { ExtraGoals, SlotSkills } from './SlotSkills'
+import { BuildMetrics, WeaponInputs } from './BuildMetrics'
 import { addJewel } from './slotChoices'
 import { parseSkillSelection, skillPreferenceKey } from './skillPreferences'
 import './style.css'
@@ -246,12 +247,13 @@ function App() {
     <aside>全14武器種・武器{weaponCount}点・防具{armorCount}点・鑑定護石{charms.length}種を収録。<button onClick={() => setPage(4)}>収録範囲</button></aside>
     {status && <p role="status">{status}</p>}
     {selected.length > 0 && <section><h2>装備比較</h2><div className="comparison">{selected.map((item, i) =>
-      <article key={i}><Details build={item}/>{compare(item)}</article>
+      <article key={i}><BuildMetrics {...item}/><Details build={item}/>{compare(item)}</article>
     )}</div></section>}
     {page === 0 && <div className="layout">
       <section><h2>検索条件</h2>
         <p>このブラウザの所持護石 {inventory.length} 件 <button onClick={() => setPage(1)}>所持品を確認</button></p>
-        <label>武器種<select value={query.type} onChange={e => setQuery({ ...query, type: e.target.value, fixed: ['', ...query.fixed.slice(1)] })}>
+        <label>武器種<select value={query.type} onChange={e => setQuery({ ...query, type: e.target.value,
+          gogma: query.gogma && { series: query.gogma.series, group: query.gogma.group }, fixed: ['', ...query.fixed.slice(1)] })}>
           {types.map(type => <option key={type}>{type}</option>)}
         </select></label>
         <label><input type="checkbox" checked={Boolean(query.gogma)} onChange={e => setQuery({ ...query,
@@ -266,6 +268,7 @@ function App() {
             gogma: { ...query.gogma!, group: e.target.value }, fixed: ['', ...query.fixed.slice(1)]
           })}>{gogmaGroups.map(name => <option key={name}>{name}</option>)}</select></label>
           <p>選択した2種類を各1部位として加算します。武器枠はLv3×3で計算します。付与可能な組合せは実機で確認してください。</p>
+          <WeaponInputs query={query} onChange={power => setQuery({ ...query, gogma: { ...query.gogma!, power } })}/>
         </>}
         <div className="skillTools">
           <input type="search" aria-label="スキル検索" placeholder="スキル名・効果で絞り込み" value={skillFilter} onChange={e => setSkillFilter(e.target.value)}/>
@@ -357,6 +360,7 @@ function App() {
           return <article key={id}><h3>{build.result.charm ? charmLabel(build.result.charm) : '護石なし'}</h3>
             <p>必須 {Object.keys(build.query.required).length} 件達成 · 追加 {build.result.bonus} / {Object.keys(build.query.extra).length}</p>
             <ExtraGoals {...build}/>
+            <BuildMetrics {...build}/>
             <SlotSkills {...build} additions={added} onAdd={jewel => change([...added, jewel])}
               onUndo={() => change(added.slice(0, -1))} onReset={() => change([])}/>
             <details open={index === 0}><summary>装備とスキル</summary><Details build={build}/></details>
@@ -437,7 +441,7 @@ function App() {
       )}
       {savedBuilds.map(({ name, build }) =>
         <article key={'build-' + name}><h3>{name}</h3>
-          <Details build={build}/>
+          <BuildMetrics {...build}/><Details build={build}/>
           {compare(build)}
           <button disabled={busy} onClick={() => update('builds', name)}>削除</button>
         </article>
@@ -462,6 +466,7 @@ function App() {
       <p>調査対象 Ver.1.043.00.00　資料照合日 2026-12-30</p>
       <p>固定性能の武器{weaponCount}点、防具{armorCount}点、装飾品{jewels.length}点、生産護石{allCharms.length - charms.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。対象ブラウザはChromeとSafariです。実機照合、可変武器、特殊発動条件には未確認の範囲があります。</p>
       <p>防具一覧は強化前の枠を表示します。検索では上位レア5・6の限界突破後の枠を標準で使用します。<a href="https://gamewith.jp/mhwilds/536246">限界突破のスロット増加表</a></p>
+      <p>属性耐性と物理攻撃期待値の参照資料　<a href="https://wilds.mhdb.io/ja/armor">防具</a> · <a href="https://wilds.mhdb.io/ja/weapons">武器</a> · <a href="https://wilds.mhdb.io/ja/skills">スキル</a> · <a href="https://hyperwiki.jp/gamedb/mhwilds-attack-crit/">会心補正</a> · <a href="https://gamepedia.jp/mh-wilds/skill/11784">根性【果敢】</a></p>
       <p>出典　<a href="https://github.com/EXXXI/WildsSim">WildsSim</a> · <a href="https://docs.wilds.mhdb.io/">MHDB</a> · <a href="https://gamerch.com/mhwilds/937094">抽選表</a> · <a href="https://mhwilds.wiki-db.com/sim/">MH Wildsスキルシミュ(泣)</a></p>
       <p>非公式のファンツールです。</p>
       {['防具', ...types].map(type => <details key={type}><summary>{type}</summary>
