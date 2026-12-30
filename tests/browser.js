@@ -1,0 +1,68 @@
+import { chromium } from 'playwright'
+import { preview } from 'vite'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+
+const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+const address = server.httpServer.address()
+const url = 'http://127.0.0.1:' + address.port
+const profile = await mkdtemp(join(tmpdir(), 'wilds-test-'))
+let context
+async function launch() {
+  context = await chromium.launchPersistentContext(profile, {
+    channel: process.env.BROWSER_CHANNEL || 'chrome',
+    viewport: { width: 390, height: 844 }
+  })
+  const page = context.pages()[0]
+  page.setDefaultTimeout(10000)
+  page.on('pageerror', error => console.error(error.message))
+  page.on('console', event => { if (event.type() === 'error') console.error(event.text()) })
+  await page.goto(url)
+  await page.getByRole('button', { name: '検索する' }).waitFor()
+  await page.locator('button.primary:enabled').waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  return page
+}
+
+try {
+  let page = await launch()
+  await page.getByLabel('見切り 必須').selectOption('3')
+  await page.getByText('検索する').click()
+  await page.getByText(/入手候補の護石 .*件/).waitFor()
+  await page.getByText('所持品', { exact: true }).click()
+  await page.getByLabel('護石', { exact: true }).selectOption({ index: 1 })
+  await page.getByPlaceholder('名前（任意）').fill('テスト護石')
+  await page.getByText('登録・更新').click()
+  await page.getByText('保存しました', { exact: true }).waitFor()
+  await context.close()
+  page = await launch()
+  await page.getByText('所持品', { exact: true }).click()
+  await page.getByText('テスト護石', { exact: true }).waitFor()
+  await page.getByText('バックアップ', { exact: true }).click()
+  page.on('dialog', dialog => dialog.accept())
+  for (const format of ['SQLite', 'JSON']) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'), page.getByText(format + 'を出力').click()
+    ])
+    const path = join(profile, download.suggestedFilename())
+    await download.saveAs(path)
+    await page.getByText('データ初期化').click()
+    await page.getByText('未出力').waitFor()
+    await page.locator('input[type=file]').setInputFiles(path)
+    await page.getByText('未出力').waitFor({ state: 'hidden' })
+    await page.getByText('所持品', { exact: true }).click()
+    await page.getByText('テスト護石', { exact: true }).waitFor()
+    await page.getByText('バックアップ', { exact: true }).click()
+  }
+  await page.locator('input[type=file]').setInputFiles({ name: 'bad.db', mimeType: 'application/octet-stream', buffer: Buffer.from('bad') })
+  await page.getByText(/保存・復元に失敗/).waitFor()
+  await page.getByText('所持品', { exact: true }).click()
+  await page.getByText('テスト護石', { exact: true }).waitFor()
+  console.log('検索、再起動、SQLite・JSON復元、破損ファイル拒否を確認')
+} finally {
+  await context?.close()
+  server.httpServer.close()
+  await rm(profile, { recursive: true, force: true, maxRetries: 3 })
+}
