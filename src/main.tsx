@@ -19,6 +19,7 @@ const defaults: Query = {
   fixed: [], excluded: [], owned: [], fixedCharm: '', onlyOwned: false, limitBreak: true
 }
 type Build = { result: Result; query: Query }
+type SearchEntry = Build & { gained?: string[] }
 type Store = Awaited<ReturnType<typeof openStore>>
 const storePromise = openStore()
 const weaponCount = types.reduce((sum, type) => sum + equipment(type)[0].length, 0)
@@ -82,7 +83,10 @@ function App() {
   const [charmSkills, setCharmSkills] = useState(['', ''])
   const [editing, setEditing] = useState('')
   const [nickname, setNickname] = useState('')
-  const [results, setResults] = useState<Build[]>([])
+  const [results, setResults] = useState<SearchEntry[]>([])
+  const [suggestionCount, setSuggestionCount] = useState(0)
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [baseline, setBaseline] = useState<Build>()
   const [additions, setAdditions] = useState<Record<number, Item[]>>({})
   const [resultCount, setResultCount] = useState(0)
   const [equipmentFilter, setEquipmentFilter] = useState('')
@@ -91,7 +95,7 @@ function App() {
   const [resultPage, setResultPage] = useState(0)
   const [skillFilter, setSkillFilter] = useState('')
   const pageSize = Number(data.settings.pageSize ?? 10)
-  const pageCount = Math.ceil(resultCount / pageSize)
+  const pageCount = Math.ceil((showSuggestions ? suggestionCount : resultCount) / pageSize)
   const [selected, setSelected] = useState<Build[]>([])
   const worker = useRef<Worker | null>(null)
   const [running, setRunning] = useState(false)
@@ -181,6 +185,9 @@ function App() {
     worker.current?.terminate()
     worker.current = null
     setResultCount(0)
+    setSuggestionCount(0)
+    setShowSuggestions(false)
+    setBaseline(undefined)
     setResults([])
     setAdditions({})
     setRunning(false)
@@ -204,17 +211,22 @@ function App() {
         setMessage('検索中… ' + data.toLocaleString() + ' 回の探索')
         return
       }
-      if (data.results) {
-        setResults(data.results.map((result: Result) => ({ result, query: request })))
+      if (data.entries) {
+        setResults(data.entries.map((entry: Omit<SearchEntry, 'query'>) => ({ ...entry, query: request })))
+        setShowSuggestions(data.suggestions)
         setResultPage(data.page)
         return
       }
       setResultCount(data.count)
+      setSuggestionCount(data.suggestionCount)
+      setBaseline(data.baseline && { result: data.baseline, query: request })
       setRunning(false)
       const label = data.reverse ? '入手候補の護石' : '装備構成'
       const emptyMessage = data.incomplete ? '探索上限に達し、成立する構成を確認できませんでした。'
         : '指定条件の成立例が収録データ内で見つかりませんでした。'
-      setMessage((data.count ? label + ' ' + data.count + ' 件' : emptyMessage) +
+      const headline = data.suggestionCount ? '追加スキルをさらに満たせる未所持護石が見つかりました。'
+        : data.count ? label + ' ' + data.count + ' 件' : emptyMessage
+      setMessage(headline +
         (data.limited ? '・高速検索の上位表示です。全件表示は高速検索を解除してください。' : '') +
         (data.count && data.incomplete ? '・探索上限に達しました。結果は一部です。護石の必要性も未確定です。' : '') +
         (!data.count && !request.owned.length ? ' このブラウザの登録済み護石は0件です。所持品で登録してください。' : '') +
@@ -223,8 +235,8 @@ function App() {
     task.postMessage({ query: request, page: 0, size: pageSize, resultLimit: fastSearch ? 200 : undefined })
   }
 
-  function showPage(page: number, size = pageSize) {
-    worker.current?.postMessage({ page, size })
+  function showPage(page: number, size = pageSize, suggestions = showSuggestions) {
+    worker.current?.postMessage({ page, size, suggestions })
   }
 
   function target(group: 'required' | 'extra', name: string, value: number) {
@@ -350,6 +362,8 @@ function App() {
           <option value="">指定なし</option>{owned.map(id => <option key={id}>{id}</option>)}
         </select></label>
         <label><input type="checkbox" checked={query.onlyOwned} onChange={e => setQuery({ ...query, onlyOwned: e.target.checked })}/>登録済みの護石のみ</label>
+        {!query.onlyOwned && !query.fixedCharm && Object.keys(query.extra).length > 0 &&
+          <p className="goalHint">追加の達成数が増える未所持護石があれば、装備例と一緒に提案します。</p>}
         <label><input type="checkbox" checked={stock} onChange={e => setStock(e.target.checked)}/>所持装飾品のみ</label>
         <label><input type="checkbox" checked={fastSearch} onChange={e => setFastSearch(e.target.checked)}/>高速検索（上位200件）</label>
         {running ? <button className="primary" onClick={() => stop('検索を中止しました')}>中止</button> :
@@ -358,6 +372,17 @@ function App() {
         <button disabled={!store || busy} onClick={() => saveItem('searches', { query, stock })}>条件を保存</button>
       </section>
       <section><h2>検索結果</h2><p role="status">{message || '必須スキルを選んで検索してください。'}</p>
+        {suggestionCount > 0 && baseline && <>
+          <div className="resultTabs" role="group" aria-label="検索結果の切り替え">
+            <button aria-pressed={!showSuggestions} onClick={() => showPage(0, pageSize, false)}>装備構成 {resultCount} 件</button>
+            <button aria-pressed={showSuggestions} onClick={() => showPage(0, pageSize, true)}>追加を伸ばせる護石 {suggestionCount} 件</button>
+          </div>
+          {showSuggestions && <div className="suggestionBase">
+            <p>所持護石・護石なしで見つかった構成の最高達成数は追加 {baseline.result.bonus} / {Object.keys(baseline.query.extra).length} 件です。</p>
+            <details><summary>比較元の構成を見る</summary><ExtraGoals {...baseline}/><Details build={baseline}/></details>
+            {compare(baseline)}
+          </div>}
+        </>}
         {resultCount > 0 && <div className="pager">
           <label>表示件数<select value={pageSize} disabled={busy} onChange={e => {
             showPage(0, Number(e.target.value))
@@ -370,13 +395,17 @@ function App() {
           </>}
         </div>}
         {results.map((original, index) => {
-          const id = resultPage * pageSize + index
+          const id = resultPage * pageSize + index + (showSuggestions ? resultCount : 0)
           const added = additions[id] ?? []
           const build = { query: original.query, result: added.reduce(
             (result, jewel) => addJewel(result, original.query, jewel), original.result
           ) }
           const change = (items: Item[]) => setAdditions(previous => ({ ...previous, [id]: items }))
           return <article key={id}><h3>{build.result.charm ? charmLabel(build.result.charm) : '護石なし'}</h3>
+            {original.gained && <p className="gain">
+              {build.result.charm?.rule === '生産護石' ? '生産護石' : '鑑定護石'} · 新たに達成　
+              {original.gained.map(name => name + ' ' + skillLabel(name, build.query.extra[name])).join('、')}
+            </p>}
             <p>必須 {Object.keys(build.query.required).length} 件達成 · 追加 {build.result.bonus} / {Object.keys(build.query.extra).length}</p>
             <ExtraGoals {...build}/>
             <BuildMetrics {...build}/>

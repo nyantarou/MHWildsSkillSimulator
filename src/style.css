@@ -64,6 +64,12 @@ legend { width: 100%; background: #edf3ed; color: #195442; border-left: 3px soli
 .pager label { font-size: .9rem; margin: 0 }
 .pager button { margin: 0 }
 .pager span { font-size: .9rem }
+.resultTabs { display: flex; gap: .45rem; flex-wrap: wrap; margin: .8rem 0 }
+.resultTabs button { flex: 1 1 auto; margin: 0; font-weight: 600 }
+.resultTabs [aria-pressed=true] { background: #135d49; color: white; border-color: #135d49 }
+.suggestionBase { padding: .7rem; margin-bottom: .8rem; border-radius: 8px; background: #f1f4f2; font-size: .92rem }
+.suggestionBase p { margin: 0 }
+.gain { color: #135d49; font-weight: 600 }
 .charmFilter { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)) }
 summary { cursor: pointer; color: #135d49; font-weight: 600; padding: .5rem 0 }
 dl div { display: grid; grid-template-columns: 4.5rem 1fr; gap: .35rem; padding: .23rem 0 }

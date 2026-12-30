@@ -23,6 +23,7 @@ export type Result = {
   excess: number
   cost: number
 }
+export type CharmSuggestion = { result: Result; gained: string[] }
 type Score = Pick<Result, 'bonus' | 'excess' | 'cost'>
 export function compare(a: Score, b: Score) {
   return b.bonus - a.bonus || a.excess - b.excess || a.cost - b.cost
@@ -458,10 +459,10 @@ export function search(query: Query, progress: (count: number) => void = () => {
       return found
     }
 
-    return (charm?: Charm) => {
+    return (charm?: Charm, bestOnly = false) => {
       const fixed = Object.entries(charm?.skills ?? {}).filter(([name]) => belongs(name))
       const slots = (charm?.slots ?? []).filter(slot => slot.kind === kind).map(slot => slot.size)
-      const key = JSON.stringify([fixed, slots, reverse])
+      const key = JSON.stringify([fixed, slots, bestOnly])
       const cached = cache.get(key)
       if (cached) return cached
       if (required.some(([name, level]) => maximum[name] + (charm?.skills[name] ?? 0) < level &&
@@ -489,7 +490,7 @@ export function search(query: Query, progress: (count: number) => void = () => {
           }
           const bonus = extra.filter(([name, level]) => (skills[name] ?? 0) >= level).length
           const half = { gear: option.gear, skills, used, bonus, excess, cost }
-          const id = reverse ? '' : JSON.stringify(skills)
+          const id = bestOnly ? '' : JSON.stringify(skills)
           const best = results.get(id)
           if (!best || compare(half, best) < 0) results.set(id, half)
         }
@@ -502,7 +503,30 @@ export function search(query: Query, progress: (count: number) => void = () => {
 
   const solveWeapons = solve('武器', weapons)
   const solveArmor = solve('防具', armor)
+  function combine(weapon: Half, body: Half, charm?: Charm): Result {
+    return {
+      gear: [...weapon.gear, ...body.gear], charm,
+      skills: { ...weapon.skills, ...body.skills }, used: { ...weapon.used, ...body.used },
+      bonus: weapon.bonus + body.bonus, excess: weapon.excess + body.excess, cost: weapon.cost + body.cost
+    }
+  }
+
+  // 武器と防具の評価は加算できるため、各側の最良構成を1件ずつ結合する。
+  function bestForCharm(charm: Charm) {
+    if (incomplete || !feasibleCharms.has(charm)) return
+    const weapon = solveWeapons(charm, true)[0]
+    if (!weapon) return
+    const body = solveArmor(charm, true)[0]
+    if (!body) return
+    if (++visits > limit) {
+      incomplete = true
+      return
+    }
+    return combine(weapon, body, charm)
+  }
+
   function run(options: (Charm | undefined)[]) {
+    let best: Result | undefined
     for (const charm of options) {
       if (incomplete) break
       // 逆算候補も武器条件の上界を確認する。
@@ -516,19 +540,17 @@ export function search(query: Query, progress: (count: number) => void = () => {
             incomplete = true
             return undefined
           }
-          const result = {
-            gear: [...weapon.gear, ...body.gear], charm,
-            skills: { ...weapon.skills, ...body.skills }, used: { ...weapon.used, ...body.used },
-            bonus: weapon.bonus + body.bonus, excess: weapon.excess + body.excess, cost: weapon.cost + body.cost
-          }
-          const id = key + (reverse ? '' : JSON.stringify(result.skills))
+          const result = combine(weapon, body, charm)
+          // 表示件数の上限や所持護石優先の並び順に左右されず、追加達成数の最高値を記録する。
+          if (!best || compare(result, best) < 0) best = result
+          const id = key + JSON.stringify(result.skills)
           const previous = matches.get(id)
           if (!previous || compare(result, previous) < 0) matches.set(id, result)
           return id
       }
       if (!Number.isFinite(resultLimit)) {
         for (const weapon of first) for (const body of second) {
-          if (!add(weapon, body)) return
+          if (!add(weapon, body)) return best
         }
         continue
       }
@@ -543,7 +565,7 @@ export function search(query: Query, progress: (count: number) => void = () => {
         heap.push({ i, j, bonus: left[i].bonus + right[j].bonus, excess: left[i].excess + right[j].excess, cost: left[i].cost + right[j].cost })
       }
       const distinct = new Set<string>()
-      const take = reverse ? 1 : Math.max(1, Math.floor(resultLimit))
+      const take = Math.max(1, Math.floor(resultLimit))
       push(0, 0)
       while (heap.size && distinct.size < take && !incomplete) {
         const { i, j } = heap.pop()
@@ -554,27 +576,48 @@ export function search(query: Query, progress: (count: number) => void = () => {
       }
       if (heap.size) limited = true
       if (matches.size > resultLimit) {
-        const best = [...matches.entries()].sort((a, b) => rank(a[1], b[1])).slice(0, resultLimit)
+        const top = [...matches.entries()].sort((a, b) => rank(a[1], b[1])).slice(0, resultLimit)
         matches.clear()
-        for (const [id, result] of best) matches.set(id, result)
+        for (const [id, result] of top) matches.set(id, result)
         limited = true
       }
     }
+    return best
   }
 
+  const suggestions: CharmSuggestion[] = []
+  let baseline: Result | undefined
   if (query.fixedCharm) {
     run(owned.filter(c => charmLabel(c) === query.fixedCharm))
   } else {
-    run(query.onlyOwned ? owned : [...owned, undefined])
+    const bestOwned = run(query.onlyOwned ? owned : [...owned, undefined])
+    baseline = bestOwned
     if (!matches.size && !query.onlyOwned && !incomplete) {
       const craftable = craftedCharms.filter(c => !owned.includes(c) && Object.keys(c.skills).some(name => goals[name]))
       run(craftable)
     }
     if (!matches.size && !incomplete && !query.onlyOwned) {
       reverse = true
-      run(charms.filter(c => !owned.includes(c)))
+      for (const charm of charms) {
+        if (owned.includes(charm)) continue
+        const result = bestForCharm(charm)
+        if (result) matches.set(charmLabel(charm), result)
+      }
+    }
+    if (bestOwned && !query.onlyOwned && !incomplete && bestOwned.bonus < Object.keys(query.extra).length) {
+      const targets = Object.entries(query.extra)
+      for (const charm of allCharms) {
+        if (owned.includes(charm) || (!charm.slots.length && !Object.keys(charm.skills).some(name => goals[name]))) continue
+        const result = bestForCharm(charm)
+        if (!result || result.bonus <= bestOwned.bonus) continue
+        const gained = targets.filter(([name, level]) =>
+          (bestOwned.skills[name] ?? 0) < level && (result.skills[name] ?? 0) >= level
+        ).map(([name]) => name)
+        suggestions.push({ result, gained })
+      }
+      suggestions.sort((a, b) => compare(a.result, b.result))
     }
   }
   const results = [...matches.values()].sort(rank)
-  return { results, incomplete: incomplete || armorSearch.truncated, reverse, visits, limited }
+  return { results, suggestions, baseline, incomplete: incomplete || armorSearch.truncated, reverse, visits, limited }
 }
