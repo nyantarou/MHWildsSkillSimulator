@@ -6,6 +6,8 @@ import { empty, type Records, type Table } from './db'
 import { placements, type Query, type Result } from './search'
 import { importedCharm } from './charmImport'
 import { CharmImporter } from './CharmImporter'
+import { ExtraGoals, SlotSkills } from './SlotSkills'
+import { addJewel } from './slotChoices'
 import { parseSkillSelection, skillPreferenceKey } from './skillPreferences'
 import './style.css'
 
@@ -51,7 +53,7 @@ function Details({ build }: { build: Build }) {
     </dl>
     <h3>発動スキル</h3><SkillList skills={result.skills}/>
     {(['required', 'extra'] as const).map(group => Object.entries(query[group]).map(([name, level]) =>
-      <p key={name}>{group === 'required' ? '必須' : '追加'}　{(result.skills[name] ?? 0) >= level ? '達成' : '未達'}　{name} {result.skills[name] ? skillLabel(name, result.skills[name]) : 'なし'} / 目標 {skillLabel(name, level)}</p>
+      <p key={group + name}>{group === 'required' ? '必須' : '追加'}　{(result.skills[name] ?? 0) >= level ? '達成' : '未達'}　{name} {result.skills[name] ? skillLabel(name, result.skills[name]) : 'なし'} / 目標 {skillLabel(name, level)}</p>
     ))}
   </>
 }
@@ -74,6 +76,7 @@ function App() {
   const [editing, setEditing] = useState('')
   const [nickname, setNickname] = useState('')
   const [results, setResults] = useState<Build[]>([])
+  const [additions, setAdditions] = useState<Record<number, Item[]>>({})
   const [resultCount, setResultCount] = useState(0)
   const [equipmentFilter, setEquipmentFilter] = useState('')
   const [jewelFilter, setJewelFilter] = useState('')
@@ -159,6 +162,7 @@ function App() {
     worker.current = null
     setResultCount(0)
     setResults([])
+    setAdditions({})
     setRunning(false)
     setMessage(text)
   }
@@ -267,8 +271,9 @@ function App() {
           <input type="search" aria-label="スキル検索" placeholder="スキル名・効果で絞り込み" value={skillFilter} onChange={e => setSkillFilter(e.target.value)}/>
           <button onClick={() => setQuery({ ...query, required: {}, extra: {} })}>選択スキルをリセット</button>
         </div>
+        <p className="goalHint">必須は最低Lv、追加は優先する目標Lvです。同じスキルに両方を指定できます。</p>
         <div className="skills">{(['required', 'extra'] as const).map(group => Object.entries(query[group]).map(([name, level]) =>
-          <button key={name} onClick={() => target(group, name, 0)} aria-label={name + 'の' + (group === 'required' ? '必須' : '追加') + 'を解除'}>
+          <button key={group + name} className={group} onClick={() => target(group, name, 0)} aria-label={name + 'の' + (group === 'required' ? '必須' : '追加') + 'を解除'}>
             {group === 'required' ? '必須' : '追加'} {name} {skillLabel(name, level)} ×
           </button>
         ))}</div>
@@ -342,13 +347,22 @@ function App() {
             <button disabled={resultPage + 1 >= pageCount} onClick={() => showPage(resultPage + 1)}>次へ</button>
           </>}
         </div>}
-        {results.map((build, index) =>
-          <article key={resultPage * pageSize + index}><h3>{build.result.charm ? charmLabel(build.result.charm) : '護石なし'}</h3>
+        {results.map((original, index) => {
+          const id = resultPage * pageSize + index
+          const added = additions[id] ?? []
+          const build = { query: original.query, result: added.reduce(
+            (result, jewel) => addJewel(result, original.query, jewel), original.result
+          ) }
+          const change = (items: Item[]) => setAdditions(previous => ({ ...previous, [id]: items }))
+          return <article key={id}><h3>{build.result.charm ? charmLabel(build.result.charm) : '護石なし'}</h3>
             <p>必須 {Object.keys(build.query.required).length} 件達成 · 追加 {build.result.bonus} / {Object.keys(build.query.extra).length}</p>
+            <ExtraGoals {...build}/>
+            <SlotSkills {...build} additions={added} onAdd={jewel => change([...added, jewel])}
+              onUndo={() => change(added.slice(0, -1))} onReset={() => change([])}/>
             <details open={index === 0}><summary>装備とスキル</summary><Details build={build}/></details>
             <button disabled={busy} onClick={() => saveItem('builds', build)}>構成を保存</button>{compare(build)}
           </article>
-        )}
+        })}
       </section>
     </div>}
     {page === 1 && <div className="layout"><section><h2>所持護石</h2>

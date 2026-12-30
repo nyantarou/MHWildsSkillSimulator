@@ -40,6 +40,17 @@ legend { width: 100%; background: #edf3ed; color: #195442; border-left: 3px soli
 .skillTools, .pager { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap }
 .skillTools input { min-width: 0; flex: 1; width: 100% }
 .skills button { background: #edf3ed; font-size: .84rem; margin: 0; padding: .25rem .5rem }
+.skills button.extra { background: #fdf3dc; border-color: #dccba7; color: #6a4b15 }
+.goalHint { color: #526762; font-size: .9rem }
+.extraGoals { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0 }
+.extraGoals span { padding: .25rem .55rem; border-radius: 5px; font-size: .9rem }
+.extraGoals .met { background: #e0f2e6; color: #12553a }
+.extraGoals .missing { background: #fff3d8; color: #714d14 }
+.slotSkills { margin: .8rem 0; padding: .6rem .8rem; border: 1px solid #dce3dc; border-radius: 8px; background: #f7f9f6 }
+.slotSkills p { margin: .15rem 0; font-size: .92rem }
+.slotSkills label { display: block; margin: .5rem 0 }
+.slotSkills select { display: block; width: 100%; margin-top: .35rem; font-size: 1rem }
+.slotSkills button { margin-top: .4rem }
 .pager { justify-content: space-between }
 .pager label { font-size: .9rem; margin: 0 }
 .pager button { margin: 0 }
