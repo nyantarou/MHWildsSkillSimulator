@@ -32,7 +32,7 @@ function Details({ build }: { build: Build }) {
   const { result, query } = build
   const layout = placements(result.gear, result.charm, result.used)
   function slots(index: number) {
-    return layout?.[index].map((slot, i) =>
+    return layout?.[index]?.map((slot, i) =>
       <small key={i}>{slot.kind} Lv{slot.size}　{slot.jewel || '空き'}</small>
     )
   }
