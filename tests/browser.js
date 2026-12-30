@@ -40,7 +40,7 @@ try {
   await page.getByLabel('スキル検索').fill('防具スキル')
   assert.equal(await weapon.count(), 0)
   assert.equal(await armor.getByLabel('気絶耐性 追加').inputValue(), '3')
-  await page.getByText('選択を解除').click()
+  await page.getByText('選択スキルをリセット').click()
   await page.getByLabel('スキル検索').fill('攻撃・会心')
   await page.getByLabel('見切り 必須').selectOption('5')
   await page.getByLabel('スキル検索').fill('')

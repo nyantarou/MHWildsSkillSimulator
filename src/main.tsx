@@ -6,6 +6,7 @@ import { empty, type Records, type Table } from './db'
 import { placements, type Query, type Result } from './search'
 import { importedCharm } from './charmImport'
 import { CharmImporter } from './CharmImporter'
+import { parseSkillSelection, skillPreferenceKey } from './skillPreferences'
 import './style.css'
 
 const pages = ['装備検索', '所持品', '保存済み', 'バックアップ', 'データ情報']
@@ -57,7 +58,10 @@ function App() {
   const [data, setData] = useState<Records>(empty)
   const [status, setStatus] = useState('データを読み込んでいます')
   const [busy, setBusy] = useState(false)
-  const [query, setQuery] = useState(defaults)
+  const [query, setQuery] = useState<Query>(() => {
+    try { return { ...defaults, ...parseSkillSelection(localStorage.getItem(skillPreferenceKey)) } }
+    catch { return defaults }
+  })
   const [stock, setStock] = useState(false)
   const [filter, setFilter] = useState('')
   const [choice, setChoice] = useState('')
@@ -93,6 +97,11 @@ function App() {
     }).catch(error => setStatus('DBを開けません。' + (error instanceof Error ? error.message : String(error))))
     return () => worker.current?.terminate()
   }, [])
+  useEffect(() => {
+    try {
+      localStorage.setItem(skillPreferenceKey, JSON.stringify({ required: query.required, extra: query.extra }))
+    } catch { /* ブラウザが保存を禁止している場合も検索は利用できる。 */ }
+  }, [query.required, query.extra])
 
   async function save(task: (db: Store) => Promise<Records>, success = '保存しました') {
     if (!store || busy) return
@@ -244,14 +253,15 @@ function App() {
         </>}
         <div className="skillTools">
           <input type="search" aria-label="スキル検索" placeholder="スキル名・効果で絞り込み" value={skillFilter} onChange={e => setSkillFilter(e.target.value)}/>
-          <button onClick={() => setQuery({ ...query, required: {}, extra: {} })}>選択を解除</button>
+          <button onClick={() => setQuery({ ...query, required: {}, extra: {} })}>選択スキルをリセット</button>
         </div>
         <div className="skills">{(['required', 'extra'] as const).map(group => Object.entries(query[group]).map(([name, level]) =>
           <button key={name} onClick={() => target(group, name, 0)} aria-label={name + 'の' + (group === 'required' ? '必須' : '追加') + 'を解除'}>
             {group === 'required' ? '必須' : '追加'} {name} {skillLabel(name, level)} ×
           </button>
         ))}</div>
-        {Object.entries(skillGroups).map(([category, groups]) => {
+        {(['防具スキル', '武器スキル', 'シリーズ・グループスキル'] as const).map(category => {
+          const groups = skillGroups[category]
           const fields = Object.entries(groups).flatMap(([title, entries]) => {
             const rows = Object.entries(entries).filter(([name]) =>
               (category + title + name + (setRules[name]?.effects.join('') ?? '')).normalize('NFKC').includes(skillFilter.trim().normalize('NFKC'))
