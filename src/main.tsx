@@ -188,9 +188,12 @@ function App() {
       setResultCount(data.count)
       setRunning(false)
       const label = data.reverse ? '入手候補の護石' : '装備構成'
-      setMessage((data.count ? label + ' ' + data.count + ' 件' : '指定条件の成立例が収録データ内で見つかりませんでした。') +
+      const emptyMessage = data.incomplete ? '探索上限に達し、成立する構成を確認できませんでした。'
+        : '指定条件の成立例が収録データ内で見つかりませんでした。'
+      setMessage((data.count ? label + ' ' + data.count + ' 件' : emptyMessage) +
         (data.limited ? '・高速検索の上位表示です。全件表示は高速検索を解除してください。' : '') +
-        (data.incomplete ? '・探索上限に達しました。結果は一部です。護石の必要性も未確定です。' : '') +
+        (data.count && data.incomplete ? '・探索上限に達しました。結果は一部です。護石の必要性も未確定です。' : '') +
+        (!data.count && !request.owned.length ? ' このブラウザの登録済み護石は0件です。所持品で登録してください。' : '') +
         (!data.count ? ' 実際の装備がある場合は、装備の固定・除外から各部位を指定して確認できます。' : ''))
     }
     task.postMessage({ query: request, page: 0, size: pageSize, resultLimit: fastSearch ? 200 : undefined })
@@ -243,6 +246,7 @@ function App() {
     )}</div></section>}
     {page === 0 && <div className="layout">
       <section><h2>検索条件</h2>
+        <p>このブラウザの所持護石 {inventory.length} 件 <button onClick={() => setPage(1)}>所持品を確認</button></p>
         <label>武器種<select value={query.type} onChange={e => setQuery({ ...query, type: e.target.value, fixed: ['', ...query.fixed.slice(1)] })}>
           {types.map(type => <option key={type}>{type}</option>)}
         </select></label>

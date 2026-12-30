@@ -19,6 +19,12 @@ test('巨戟スラッシュアックスでラギアβと限界突破した腕の
     customCharms: [charm], owned: [charmLabel(charm)]
   }
   const armor = ['ラギアヘルムβ', 'シュバルカメイルγ', 'ドシャグマアームβ', 'ラギアコイルβ', 'シュバルカグリーヴγ']
+  // 海竜の渦雷を外すと防具の候補が増える。固定なしでも元の装備が残ることを確認する。
+  const relaxed = { ...query, required: { ...query.required } }
+  delete relaxed.required.海竜の渦雷
+  const broader = search(relaxed, undefined, 1000000, 200)
+  assert.equal(broader.incomplete, false)
+  assert.ok(broader.results.some(r => armor.every((name, i) => r.gear[i + 1].name.replace('（限界突破）', '') === name)))
   const results = search(query, undefined, 1000000, 200).results
   const result = results.find(r => r.gear[3].name === 'ドシャグマアームβ（限界突破）')
   assert.ok(result)

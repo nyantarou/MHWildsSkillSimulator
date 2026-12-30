@@ -158,7 +158,81 @@ function distinctGear(options: Gear[]) {
   return [...distinct.values()]
 }
 
-function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = [], hardGoals: Skills = {}) {
+// 防具の必須スキルを単独の珠で1Lvずつ補える場合は、必要な珠が一意に決まる。
+function armorRequirements(query: Query) {
+  const requirements = []
+  for (const [name, level] of Object.entries(query.required)) {
+    if (weaponSkills.has(name) || setRules[name]) continue
+    const candidates = jewels.filter(jewel => jewel.slots[0].kind === '防具' && jewel.skills[name] &&
+      (!query.stock || query.stock[jewel.name] > 0))
+    const jewel = candidates[0]
+    if (candidates.length > 1 || (jewel && (Object.keys(jewel.skills).length !== 1 || jewel.skills[name] !== 1))) return
+    requirements.push({ name, level, jewel, size: jewel?.slots[0].size ?? 4 })
+  }
+  return requirements.sort((a, b) => b.size - a.size)
+}
+
+type Requirement = NonNullable<ReturnType<typeof armorRequirements>>[number]
+
+// 必要な枠数と、残りの防具・護石が提供できる枠数をLv別に比較する。
+// 各技能で別の防具を仮定するため、成立する構成を除外しない。
+function armorFeasibility(choices: Item[][], requirements: Requirement[], charms: (Charm | undefined)[]) {
+  // 1部位のスキルと枠を同時に数え、別々の装備の最大値を足した場合より上界を絞る。
+  const supply = (item: Item | undefined) => requirements.reduce((sum, { name, level }) =>
+    sum + Math.min(level, item?.skills[name] ?? 0), item?.slots.filter(slot => slot.kind === '防具').length ?? 0)
+  const totalNeeded = requirements.reduce((sum, { level }) => sum + level, 0)
+  const charmSupply = Math.max(0, ...charms.map(supply))
+  const itemSupply = new Map(choices.flat().map(item => [item, supply(item)]))
+  const remaining = choices.map((_, index) => choices.slice(index))
+  remaining.push([])
+  const ceilings = remaining.map(parts => ({
+    supply: parts.reduce((sum, items) => sum + Math.max(0, ...items.map(item => itemSupply.get(item)!)), charmSupply),
+    levels: requirements.map(({ name }) => parts.reduce((sum, items) =>
+      sum + Math.max(0, ...items.map(item => item.skills[name] ?? 0)), 0)),
+    slots: [1, 2, 3].map(size => parts.reduce((sum, items) =>
+      sum + Math.max(0, ...items.map(item => item.slots.filter(slot => slot.size >= size).length)), 0))
+  }))
+  const contributions = charms.map(charm => ({
+    levels: requirements.map(({ name }) => charm?.skills[name] ?? 0),
+    slots: [1, 2, 3].map(size => charm?.slots.filter(slot => slot.kind === '防具' && slot.size >= size).length ?? 0)
+  }))
+  const levels = new Int16Array(requirements.length)
+  return (gear: Item[]) => {
+    const ceiling = ceilings[gear.length]
+    let possibleSupply = ceiling.supply
+    for (const item of gear) possibleSupply += itemSupply.get(item)!
+    if (possibleSupply < totalNeeded) return false
+    levels.set(ceiling.levels)
+    let one = ceiling.slots[0], two = ceiling.slots[1], three = ceiling.slots[2]
+    for (const item of gear) {
+      for (let i = 0; i < requirements.length; i++) levels[i] += item.skills[requirements[i].name] ?? 0
+      for (const slot of item.slots) {
+        one++
+        if (slot.size >= 2) two++
+        if (slot.size >= 3) three++
+      }
+    }
+    for (const charm of contributions) {
+      let needed = 0
+      let possible = true
+      for (let i = 0; i < requirements.length; i++) {
+        const { size, level } = requirements[i]
+        const missing = level - levels[i] - charm.levels[i]
+        if (missing <= 0) continue
+        needed += missing
+        if (size === 4 || needed > (size === 3 ? three : size === 2 ? two : one) + charm.slots[size - 1]) {
+          possible = false
+          break
+        }
+      }
+      if (possible) return true
+    }
+    return false
+  }
+}
+
+function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = [], hardGoals: Skills = {},
+  requirements?: Requirement[], charms: (Charm | undefined)[] = []) {
   const options: Gear[] = []
   let truncated = false
   // 珠で補えない技能を多く持つ部位から調べ、残りの部位で届かない候補を早く除く。
@@ -168,6 +242,8 @@ function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, 
       sum + Math.max(0, ...items.map(item => item.skills[name] ?? 0)), 0)
   })).sort((a, b) => b.priority - a.priority)
   const choices = order.map(part => part.items)
+  const feasible = requirements && armorFeasibility(choices, requirements, charms)
+  let checked = 0
   const sets = Object.entries(requiredSets).map(([name, level]) => {
     const remaining = Array(choices.length + 1).fill(0) as number[]
     for (let i = choices.length - 1; i >= 0; i--) {
@@ -183,6 +259,10 @@ function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, 
     return { name, level, remaining }
   })
   function visit(gear: Item[]) {
+    if (feasible && ++checked > 5000000) {
+      truncated = true
+      return
+    }
     for (const { name, level, remaining } of bounds) {
       const have = gear.reduce((sum, item) => sum + (item.skills[name] ?? 0), 0)
       if (have + remaining[gear.length] < level) return
@@ -190,6 +270,7 @@ function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, 
     for (const { name, needed, remaining } of sets) {
       if (gear.filter(item => item.sets?.includes(name)).length + remaining[gear.length] < needed) return
     }
+    if (feasible && !feasible(gear)) return
     if (options.length >= limit) {
       truncated = true
       return
@@ -235,11 +316,12 @@ export function search(query: Query, progress: (count: number) => void = () => {
   const weapons = distinctGear(gearOptions([choices[0]]).options)
   const requiredSets = Object.fromEntries(Object.entries(query.required).filter(([name]) => setRules[name]))
   const armorLimit = Math.min(12000, Math.max(1, limit))
-  const candidatesForBounds = query.onlyOwned
-    ? [...allCharms, ...(query.customCharms ?? [])].filter(c => query.owned.includes(charmLabel(c)))
-    : [...allCharms, ...(query.customCharms ?? [])]
-  const feasibleCharms = possibleWeaponCharms(choices[0], [...candidatesForBounds, undefined], query.required, query.stock)
-  const availableCharms = candidatesForBounds.filter(c => feasibleCharms.has(c))
+  const owned = [...new Map([...allCharms, ...(query.customCharms ?? [])].map(c => [charmLabel(c), c])).values()]
+    .filter(c => query.owned.includes(charmLabel(c)))
+  const candidates = query.fixedCharm ? owned.filter(c => charmLabel(c) === query.fixedCharm)
+    : query.onlyOwned ? owned : [...owned, ...allCharms, undefined]
+  const feasibleCharms = possibleWeaponCharms(choices[0], candidates, query.required, query.stock)
+  const availableCharms = [...feasibleCharms].filter(c => c !== undefined)
   const armorJewelSkills = new Set(jewels.filter(j => j.slots[0].kind === '防具' && (!query.stock || query.stock[j.name] > 0))
     .flatMap(j => Object.keys(j.skills)))
   // 装飾品で補えない必須技能だけを枝刈りに使う。護石の最大寄与は楽観的に見積もる。
@@ -249,11 +331,11 @@ export function search(query: Query, progress: (count: number) => void = () => {
     const charmMax = Math.max(0, ...availableCharms.map(c => c.skills[name] ?? 0))
     if (level > charmMax) hardGoals[name] = level - charmMax
   }
-  const armorSearch = gearOptions(armorChoices, armorLimit, requiredSets, weapon?.sets ?? [], hardGoals)
+  const requirements = armorRequirements(query)
+  const armorSearch = gearOptions(armorChoices, armorLimit, requiredSets, weapon?.sets ?? [], hardGoals,
+    requirements && requirements.length >= 4 ? requirements : undefined, [...feasibleCharms])
   const armor = distinctGear(armorSearch.options)
   const matches = new Map<string, Result>()
-  const owned = [...new Map([...allCharms, ...(query.customCharms ?? [])].map(c => [charmLabel(c), c])).values()]
-    .filter(c => query.owned.includes(charmLabel(c)))
   let visits = 0
   let incomplete = false
   let reverse = false
@@ -273,22 +355,12 @@ export function search(query: Query, progress: (count: number) => void = () => {
     const slotOptions = [0, 1, 2, 3].map(size => candidates.filter(j => j.slots[0].size <= size))
     const cache = new Map<string, Half[]>()
     const recipes = new Map<string, Pick<Half, 'used' | 'cost'>[]>()
-    // 単独の技能を1Lvずつ補う場合、必要な珠は一意に決まる。
-    const singleJewels = new Map<string, Item>()
-    const direct = kind === '防具' && !extra.length && candidates.every(jewel => {
-      const entries = Object.entries(jewel.skills)
-      const [name, level] = entries[0]
-      if (entries.length !== 1 || level !== 1 || singleJewels.has(name)) return false
-      singleJewels.set(name, jewel)
-      return true
-    })
-    const requirements = required.map(([name, level]) => ({ name, level, jewel: singleJewels.get(name) }))
-      .sort((a, b) => (b.jewel?.slots[0].size ?? 0) - (a.jewel?.slots[0].size ?? 0))
+    const direct = kind === '防具' && !extra.length && requirements
 
     function fillRequired(total: Skills, slots: number[]) {
       const used: Skills = {}
       let cost = 0
-      for (const { name, level, jewel } of requirements) {
+      for (const { name, level, jewel } of requirements!) {
         const count = level - (total[name] ?? 0)
         if (count <= 0) continue
         if (!jewel || count > (query.stock?.[jewel.name] ?? Infinity)) return []
