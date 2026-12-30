@@ -17,6 +17,7 @@ aside { padding: .8rem 0; color: #615434; font-size: .9rem }
 section { background: white; border-radius: 12px; padding: 1.35rem; margin-bottom: 1rem; border: 1px solid #dce3dc; min-width: 0; overflow-wrap: anywhere }
 article { margin-top: 1rem; border-top: 1px solid #dce3dc; padding: .65rem 0 }
 button, input, select { font: inherit; color: inherit; border: 1px solid #b8c8bf; border-radius: 6px; background: white; padding: .4rem .65rem; max-width: 100% }
+textarea { font: inherit; color: inherit; border: 1px solid #b8c8bf; border-radius: 6px; padding: .5rem; width: 100%; min-width: 0; resize: vertical }
 button { cursor: pointer; margin: .45rem .4rem .15rem 0; font-size: .94rem }
 button:hover { background: #e1ede6 }
 button:disabled { opacity: .55; cursor: default }

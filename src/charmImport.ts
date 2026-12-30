@@ -54,7 +54,51 @@ export function parseCharmFields(fields: string[], mapping: SlotMapping[]): { ch
   return { charm: { name, skills, slots, rule: 'ユーザー登録・生成未検証' }, warnings }
 }
 
-export function previewCharms(text: string, mapping: SlotMapping[]) {
+type PreviewRow = { line: number; fields: string[]; charm?: Charm; warnings: string[]; error: string }
+
+// Wikiの表をコピーした際のタブ・改行区切りと LV1-0-0 表記を読み取る。
+function previewTableText(text: string): PreviewRow[] {
+  const input = text.replace(/^\uFEFF/, '').normalize('NFKC')
+  const pattern = /LV\s*([0-3])\s*[-‐‑–—ー]\s*([0-3])\s*[-‐‑–—ー]\s*([0-3])/gi
+  const matches = [...input.matchAll(pattern)]
+  const rows: PreviewRow[] = []
+  let end = 0
+  const lineAt = (position: number) => input.slice(0, position).split('\n').length
+  for (let i = 0; i < matches.length; i += 2) {
+    const first = matches[i], second = matches[i + 1]
+    const start = first.index!
+    try {
+      if (!second || input.slice(start + first[0].length, second.index).replace(/[\s,×]/g, '').replace(/武器(スロット|枠)?/g, '')) {
+        throw new Error('防具・武器のLV枠を1組ずつ入力してください')
+      }
+      const prefix = input.slice(end, start).replace(/[×✖✕]/g, ' ')
+        .replace(/防具(?:スロット|枠)?/g, ' ').trim()
+      const tokens = prefix.split(/[\s,]+/).filter(Boolean)
+      if (tokens.length < 2 || tokens.length > 6 || tokens.length % 2) throw new Error('スキル名とLvの組を読み取れません')
+      const fields: string[] = []
+      for (let n = 0; n < tokens.length; n += 2) {
+        const skill = allowed.get(normal(tokens[n]))
+        const level = tokens[n + 1].replace(/^Lv/i, '')
+        if (!skill || !/^\d+$/.test(level)) throw new Error('スキル名またはLvを読み取れません')
+        fields.push(skill, level)
+      }
+      while (fields.length < 6) fields.push('', '0')
+      fields.push(...first.slice(1, 4), ...second.slice(1, 4))
+      const { charm, warnings } = parseCharmFields(fields, wikiSlotMapping)
+      rows.push({ line: lineAt(end), fields, charm, warnings, error: '' })
+    } catch (error) {
+      rows.push({ line: lineAt(end), fields: [], warnings: [], error: error instanceof Error ? error.message : String(error) })
+    }
+    if (second) end = second.index! + second[0].length
+  }
+  if (input.slice(end).replace(/[\s×✖✕]/g, '')) {
+    rows.push({ line: lineAt(end), fields: [], warnings: [], error: '末尾に読み取れない内容があります' })
+  }
+  return rows
+}
+
+export function previewCharms(text: string, mapping: SlotMapping[]): PreviewRow[] {
+  if (/LV\s*[0-3]\s*[-－‐‑–—ー]/i.test(text.normalize('NFKC'))) return previewTableText(text)
   return text.replace(/^\uFEFF/, '').split(/\r?\n/).flatMap<{ line: number; fields: string[]; charm?: Charm; warnings: string[]; error: string }>((line, index) => {
     if (!line.trim()) return []
     const fields = line.split(',').map(s => s.trim())

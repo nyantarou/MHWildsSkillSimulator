@@ -8,6 +8,16 @@ import { empty, encode, decode, toJSON, fromJSON } from '../src/db.ts'
 
 const line = '見切り,3,気絶耐性,3,,0,1,0,0,1,0,0'
 const mapping = ['防具枠Lv（値）', '無視', '無視', '武器枠Lv（値）', '無視', '無視']
+test('Wiki表の貼り付けテキストを複数行・折り返し込みで読む', () => {
+  const text = '見切り\t3\t気絶耐性\t3\t防具 LV1-\n0-0\t武器 LV1-0-0 ×\n' +
+    '高速変形\t2\t業物\t1\t挑戦者\t1\tLV2-0-0\tLV0-0-0'
+  const rows = previewCharms(text, wikiSlotMapping)
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows.map(r => r.error), ['', ''])
+  assert.deepEqual(rows[0].charm.skills, { 見切り: 3, 気絶耐性: 3 })
+  assert.deepEqual(rows[1].charm.slots, [{ kind: '防具', size: 2 }])
+  assert.ok(previewCharms('見切り 3 LV1-0-0', wikiSlotMapping).some(r => r.error))
+})
 test('共有画像の防具・武器枠の並びを再現する', () => {
   const lines = [
     '見切り,3,気絶耐性,3,,0,1,0,0,1,0,0',
