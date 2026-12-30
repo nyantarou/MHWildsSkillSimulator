@@ -26,6 +26,10 @@ function matchesItem(item: Item, filter: string) {
   return names.some(name => name.normalize('NFKC').includes(term))
 }
 
+function weaponLabel(query: Query, name: string) {
+  return query.gogma && query.type === 'スラッシュアックス' ? '邪執のコンキエレガン　' + name : name
+}
+
 function SkillList({ skills }: { skills: Skills }) {
   return <div className="skills">{Object.entries(skills).map(([name, level]) =>
     <span key={name}>{name} <b>{skillLabel(name, level)}</b></span>
@@ -41,7 +45,7 @@ function Details({ build }: { build: Build }) {
     )
   }
   return <>
-    <dl>{result.gear.map((item, i) => <div key={item.name}><dt>{parts[i]}</dt><dd>{item.name}{slots(i)}</dd></div>)}
+    <dl>{result.gear.map((item, i) => <div key={item.name}><dt>{parts[i]}</dt><dd>{i === 0 ? weaponLabel(query, item.name) : item.name}{slots(i)}</dd></div>)}
       <div><dt>護石</dt><dd>{result.charm ? charmLabel(result.charm) : 'なし'}{slots(6)}</dd></div>
       <div><dt>装飾品</dt><dd>{Object.entries(result.used).map(([n, count]) => n + ' ×' + count).join('、') || 'なし'}</dd></div>
     </dl>
@@ -295,17 +299,18 @@ function App() {
           <input type="search" placeholder="装備名・スキルで絞り込み" aria-label="装備検索" value={equipmentFilter} onChange={e => setEquipmentFilter(e.target.value)}/>
           {equipment(query.type).map((items, i) => {
             if (i === 0 && query.gogma) items = [gogmaWeapon(query.type, query.gogma)]
-            const visible = items.filter(item => matchesItem(item, equipmentFilter) || item.name === query.fixed[i])
+            const label = (item: Item) => i === 0 ? weaponLabel(query, item.name) : item.name
+            const visible = items.filter(item => matchesItem({ ...item, name: label(item) }, equipmentFilter) || item.name === query.fixed[i])
             if (!visible.length) return null
             return <div key={i}>
             <label>{parts[i]}<select aria-label={parts[i] + 'の固定'} value={query.fixed[i] ?? ''} onChange={e => {
               const fixed = [...query.fixed]
               fixed[i] = e.target.value
               setQuery({ ...query, fixed, excluded: query.excluded.filter(name => name !== e.target.value) })
-            }}><option value="">指定なし</option>{visible.map(item => <option key={item.name}>{item.name}</option>)}</select></label>
+            }}><option value="">指定なし</option>{visible.map(item => <option key={item.name} value={item.name}>{label(item)}</option>)}</select></label>
             <details><summary>{parts[i]}の除外設定</summary>
             {visible.map(({ name }) => <label key={name}><input type="checkbox" disabled={query.fixed[i] === name} checked={query.excluded.includes(name)}
-              onChange={e => setQuery({ ...query, excluded: e.target.checked ? [...query.excluded, name] : query.excluded.filter(n => n !== name) })}/>除外　{name}</label>)}
+              onChange={e => setQuery({ ...query, excluded: e.target.checked ? [...query.excluded, name] : query.excluded.filter(n => n !== name) })}/>除外　{i === 0 ? weaponLabel(query, name) : name}</label>)}
             </details>
           </div>})}
         </details>

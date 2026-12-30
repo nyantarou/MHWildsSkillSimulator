@@ -29,7 +29,11 @@ test('巨戟スラッシュアックスでラギアβと限界突破した腕の
     '痛撃珠【３】': 3, '逆襲珠【２】': 2, '緩衝珠【１】': 1, '跳躍珠【２】': 2,
     '連撃珠【３】': 1, '防音珠【２】': 2, '早食珠【１】': 1, '耐絶珠【１】': 2
   })
-  assert.ok(placements(result.gear, result.charm, result.used))
+  assert.deepEqual(result.gear[0].sets, ['闢獣の力', 'ヌシの魂'])
+  const layout = placements(result.gear, result.charm, result.used)
+  assert.deepEqual(layout[0].map(slot => slot.size), [3, 3, 3])
+  assert.deepEqual(layout[0].map(slot => slot.jewel).sort(), ['達芸珠【３】', '超心珠Ⅲ【３】', '攻撃珠Ⅲ【３】'].sort())
+  assert.equal(layout[6].find(slot => slot.kind === '武器').jewel, '攻撃珠【１】')
   const fixed = { ...query, fixed: ['', ...armor] }
   assert.equal(search({ ...fixed, limitBreak: false }).results.length, 0)
   assert.ok(search(fixed).results.length)
