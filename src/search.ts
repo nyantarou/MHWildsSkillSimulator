@@ -1,4 +1,4 @@
-import { charms, charmLabel, equipment, jewels, limits, setRules, skillGroups, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
+import { charms, charmLabel, equipment, gogmaWeapon, jewels, limits, setRules, skillGroups, type GogmaConfig, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
 
 export type Query = {
   type: string
@@ -11,6 +11,7 @@ export type Query = {
   fixedCharm: string
   stock?: Skills
   customCharms?: Charm[]
+  gogma?: GogmaConfig
 }
 export type Result = {
   gear: Item[]
@@ -67,13 +68,13 @@ export function placements(gear: Item[], charm: Charm | undefined, used: Skills)
 type Half = Omit<Result, 'charm'>
 type Gear = { gear: Item[]; total: Skills; slots: Slot[] }
 
-function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}) {
+function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = []) {
   const options: Gear[] = []
   let truncated = false
   function visit(gear: Item[]) {
     for (const [name, level] of Object.entries(requiredSets)) {
       const needed = setRules[name].pieces[level - 1]
-      const count = gear.filter(item => item.sets?.includes(name)).length
+      const count = Number(initialSets.includes(name)) + gear.filter(item => item.sets?.includes(name)).length
       const remaining = choices.slice(gear.length).filter(items => items.some(item => item.sets?.includes(name))).length
       if (count + remaining < needed) return
     }
@@ -82,7 +83,8 @@ function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}
       return
     }
     if (gear.length === choices.length) {
-      options.push({ gear, total: equipmentSkills(gear), slots: gear.flatMap(item => item.slots) })
+      const carrier: Item = { name: '', skills: {}, slots: [], sets: initialSets }
+      options.push({ gear, total: equipmentSkills(initialSets.length ? [carrier, ...gear] : gear), slots: gear.flatMap(item => item.slots) })
       return
     }
     const items = choices[gear.length]
@@ -99,7 +101,9 @@ function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}
 }
 
 export function search(query: Query, progress: (count: number) => void = () => {}, limit = 1000000) {
-  const choices = equipment(query.type).map((items, index) => items.filter(item =>
+  const catalog = equipment(query.type)
+  const weapon = query.gogma && gogmaWeapon(query.type, query.gogma)
+  const choices = catalog.map((items, index) => (index === 0 && weapon ? [weapon] : items).filter(item =>
     (!query.fixed[index] || item.name === query.fixed[index]) && !query.excluded.includes(item.name)
   ))
   const goals = { ...query.required, ...query.extra }
@@ -116,7 +120,7 @@ export function search(query: Query, progress: (count: number) => void = () => {
   })
   const weapons = gearOptions([choices[0]]).options
   const requiredSets = Object.fromEntries(Object.entries(query.required).filter(([name]) => setRules[name]))
-  const armorSearch = gearOptions(armorChoices, Math.min(12000, Math.max(1, limit)), requiredSets)
+  const armorSearch = gearOptions(armorChoices, Math.min(12000, Math.max(1, limit)), requiredSets, weapon?.sets ?? [])
   const armor = armorSearch.options
   const matches = new Map<string, Result>()
   const owned = [...new Map([...charms, ...(query.customCharms ?? [])].map(c => [charmLabel(c), c])).values()]

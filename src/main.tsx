@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
-import { charmLabel, charmSpec, charms, equipment, jewels, parts, setRules, skillGroups, skillLabel, slotLabel, types, type Item, type Skills } from './catalog'
+import { charmLabel, charmSpec, charms, equipment, gogmaWeapon, gogmaSeries, gogmaGroups, jewels, parts, setRules, skillGroups, skillLabel, slotLabel, types, type Item, type Skills } from './catalog'
 import { openStore } from './storage'
 import { empty, type Records, type Table } from './db'
 import { placements, type Query, type Result } from './search'
@@ -229,6 +229,19 @@ function App() {
         <label>武器種<select value={query.type} onChange={e => setQuery({ ...query, type: e.target.value, fixed: ['', ...query.fixed.slice(1)] })}>
           {types.map(type => <option key={type}>{type}</option>)}
         </select></label>
+        <label><input type="checkbox" checked={Boolean(query.gogma)} onChange={e => setQuery({ ...query,
+          gogma: e.target.checked ? { series: '黒蝕竜の力', group: 'ヌシの魂' } : undefined,
+          fixed: ['', ...query.fixed.slice(1)]
+        })}/>巨戟アーティア武器を使用</label>
+        {query.gogma && <>
+          <label>武器のシリーズスキル<select value={query.gogma.series} onChange={e => setQuery({ ...query,
+            gogma: { ...query.gogma!, series: e.target.value }, fixed: ['', ...query.fixed.slice(1)]
+          })}>{gogmaSeries.map(name => <option key={name}>{name}</option>)}</select></label>
+          <label>武器のグループスキル<select value={query.gogma.group} onChange={e => setQuery({ ...query,
+            gogma: { ...query.gogma!, group: e.target.value }, fixed: ['', ...query.fixed.slice(1)]
+          })}>{gogmaGroups.map(name => <option key={name}>{name}</option>)}</select></label>
+          <p>選択した2種類を各1部位として加算します。武器枠はLv3×3で計算します。付与可能な組合せは実機で確認してください。</p>
+        </>}
         <div className="skillTools">
           <input type="search" aria-label="スキル検索" placeholder="スキル名・効果で絞り込み" value={skillFilter} onChange={e => setSkillFilter(e.target.value)}/>
           <button onClick={() => setQuery({ ...query, required: {}, extra: {} })}>選択を解除</button>
@@ -266,6 +279,7 @@ function App() {
         <details><summary>装備の固定・除外</summary>
           <input type="search" placeholder="装備名・スキルで絞り込み" aria-label="装備検索" value={equipmentFilter} onChange={e => setEquipmentFilter(e.target.value)}/>
           {equipment(query.type).map((items, i) => {
+            if (i === 0 && query.gogma) items = [gogmaWeapon(query.type, query.gogma)]
             const visible = items.filter(item => matchesItem(item, equipmentFilter) || item.name === query.fixed[i])
             if (!visible.length) return null
             return <div key={i}>

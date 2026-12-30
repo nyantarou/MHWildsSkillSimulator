@@ -1,5 +1,5 @@
 import type { Database, SqlJsStatic } from 'sql.js'
-import { charms, charmLabel, charmSpec, jewels, types, limits, equipment, setRules } from './catalog.ts'
+import { charms, charmLabel, charmSpec, jewels, types, limits, equipment, setRules, validGogma, gogmaWeapon } from './catalog.ts'
 import { equipmentSkills, placements, type Query, type Result } from './search.ts'
 import { importedCharm } from './charmImport.ts'
 
@@ -14,7 +14,7 @@ const schema = tables.map(name =>
 const version = 1
 
 function validQuery(query: any) {
-  return query && (!query.customCharms || (Array.isArray(query.customCharms) && query.customCharms.every((c: any) =>
+  return query && (!query.gogma || validGogma(query.gogma)) && (!query.customCharms || (Array.isArray(query.customCharms) && query.customCharms.every((c: any) =>
     c && typeof c.name === 'string' && c.name.startsWith('持込・') && c.rule === 'ユーザー登録・生成未検証' &&
     c.skills && typeof c.skills === 'object' && !Array.isArray(c.skills) && Object.entries(c.skills).length > 0 &&
     Object.entries(c.skills).every(([name, level]) => typeof level === 'number' && Number.isInteger(level) && level > 0 && level <= limits[name] && !setRules[name]) &&
@@ -35,7 +35,8 @@ function validQuery(query: any) {
 function validBuild(query: Query, result: Result) {
   if (!Array.isArray(result?.gear) || result.gear.length !== 6 || !result.skills || !result.used ||
     typeof result.skills !== 'object' || typeof result.used !== 'object' || Array.isArray(result.used)) return false
-  const gear = equipment(query.type).map((items, i) => items.find(item => item.name === result.gear[i]?.name))
+  const gear = equipment(query.type).map((items, i) => (i === 0 && query.gogma ? [gogmaWeapon(query.type, query.gogma)] : items)
+    .find(item => item.name === result.gear[i]?.name))
   if (!gear.every(item => item !== undefined)) return false
   if (gear.some((item, i) => query.excluded.includes(item.name) || (query.fixed[i] && query.fixed[i] !== item.name))) return false
   if (result.charm && !Array.isArray(result.charm.slots)) return false

@@ -24,6 +24,20 @@ export const setRules: Record<string, { pieces: number[]; effects: string[] }> =
   毛皮の昂揚: { pieces: [3], effects: ['不屈'] },
   毛皮の誘惑: { pieces: [3], effects: ['陽動'] }
 }
+export type GogmaConfig = { series: string; group: string }
+export const gogmaSeries = Object.entries(armorData.rules).filter(([, r]) => r.kind === 'set').map(([name]) => name)
+export const gogmaGroups = Object.entries(armorData.rules).filter(([, r]) => r.kind === 'group').map(([name]) => name)
+export function validGogma(value: unknown): value is GogmaConfig {
+  if (!value || typeof value !== 'object') return false
+  const config = value as GogmaConfig
+  return gogmaSeries.includes(config.series) && gogmaGroups.includes(config.group)
+}
+export function gogmaWeapon(type: string, config: GogmaConfig): Item {
+  return {
+    name: `巨戟アーティア・${type}（${config.series}／${config.group}）`,
+    skills: {}, slots: [3, 3, 3].map(size => ({ kind: '武器', size })), sets: [config.series, config.group]
+  }
+}
 export const skillLabel = (name: string, level: number) =>
   setRules[name]?.effects[level - 1] ?? 'Lv' + level
 const weaponNames: Record<string, string> = {
