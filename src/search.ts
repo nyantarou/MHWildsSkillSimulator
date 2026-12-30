@@ -174,19 +174,35 @@ function armorRequirements(query: Query) {
 
 type Requirement = NonNullable<ReturnType<typeof armorRequirements>>[number]
 
+function armorSupply(item: Item | undefined, requirements: Requirement[], minSize = 1) {
+  const slots = item?.slots.filter(slot => slot.kind === '防具' && slot.size >= minSize).length ?? 0
+  return requirements.reduce((sum, { name, level }) => sum + Math.min(level, item?.skills[name] ?? 0), slots)
+}
+
 // 必要な枠数と、残りの防具・護石が提供できる枠数をLv別に比較する。
 // 各技能で別の防具を仮定するため、成立する構成を除外しない。
 function armorFeasibility(choices: Item[][], requirements: Requirement[], charms: (Charm | undefined)[]) {
   // 1部位のスキルと枠を同時に数え、別々の装備の最大値を足した場合より上界を絞る。
-  const supply = (item: Item | undefined) => requirements.reduce((sum, { name, level }) =>
-    sum + Math.min(level, item?.skills[name] ?? 0), item?.slots.filter(slot => slot.kind === '防具').length ?? 0)
-  const totalNeeded = requirements.reduce((sum, { level }) => sum + level, 0)
-  const charmSupply = Math.max(0, ...charms.map(supply))
-  const itemSupply = new Map(choices.flat().map(item => [item, supply(item)]))
+  // Lv別に必要な技能と使用可能な枠を合算し、残りの部位で届かない候補を除く。
+  const bounds = [1, 2, 3, 4].map(size => {
+    const relevant = requirements.filter(req => req.size >= size)
+    const needed = relevant.reduce((sum, { level }) => sum + level, 0)
+    const supply = (item: Item | undefined) => armorSupply(item, relevant, size)
+    const values = new Map(choices.flat().map(item => [item, supply(item)]))
+    const remaining = Array(choices.length + 1).fill(0) as number[]
+    remaining[choices.length] = Math.max(0, ...charms.map(supply))
+    for (let i = choices.length - 1; i >= 0; i--) {
+      remaining[i] = remaining[i + 1] + Math.max(0, ...choices[i].map(item => values.get(item)!))
+    }
+    choices.forEach((items, index) => {
+      const other = remaining[0] - (remaining[index] - remaining[index + 1])
+      choices[index] = items.filter(item => other + values.get(item)! >= needed)
+    })
+    return { needed, values, remaining }
+  })
   const remaining = choices.map((_, index) => choices.slice(index))
   remaining.push([])
   const ceilings = remaining.map(parts => ({
-    supply: parts.reduce((sum, items) => sum + Math.max(0, ...items.map(item => itemSupply.get(item)!)), charmSupply),
     levels: requirements.map(({ name }) => parts.reduce((sum, items) =>
       sum + Math.max(0, ...items.map(item => item.skills[name] ?? 0)), 0)),
     slots: [1, 2, 3].map(size => parts.reduce((sum, items) =>
@@ -199,9 +215,11 @@ function armorFeasibility(choices: Item[][], requirements: Requirement[], charms
   const levels = new Int16Array(requirements.length)
   return (gear: Item[]) => {
     const ceiling = ceilings[gear.length]
-    let possibleSupply = ceiling.supply
-    for (const item of gear) possibleSupply += itemSupply.get(item)!
-    if (possibleSupply < totalNeeded) return false
+    for (const { needed, values, remaining } of bounds) {
+      let possible = remaining[gear.length]
+      for (const item of gear) possible += values.get(item)!
+      if (possible < needed) return false
+    }
     levels.set(ceiling.levels)
     let one = ceiling.slots[0], two = ceiling.slots[1], three = ceiling.slots[2]
     for (const item of gear) {
@@ -232,7 +250,7 @@ function armorFeasibility(choices: Item[][], requirements: Requirement[], charms
 }
 
 function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = [], hardGoals: Skills = {},
-  requirements?: Requirement[], charms: (Charm | undefined)[] = []) {
+  requirements?: Requirement[], charms: (Charm | undefined)[] = [], extra: Skills = {}) {
   const options: Gear[] = []
   let truncated = false
   // 珠で補えない技能を多く持つ部位から調べ、残りの部位で届かない候補を早く除く。
@@ -243,6 +261,19 @@ function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, 
   })).sort((a, b) => b.priority - a.priority)
   const choices = order.map(part => part.items)
   const feasible = requirements && armorFeasibility(choices, requirements, charms)
+  if (requirements) {
+    // 制約が多い場合、スキルを補える枠が多く、発動条件にも寄与する防具から調べる。
+    for (const items of choices) {
+      const scores = new Map(items.map(item => {
+        const supply = armorSupply(item, requirements)
+        const slotValue = item.slots.reduce((sum, slot) => sum + slot.size, 0)
+        const sets = (item.sets ?? []).filter(name => requiredSets[name] || extra[name]).length
+        const bonus = Object.keys(item.skills).filter(name => extra[name]).length
+        return [item, supply + slotValue * 0.25 + sets + bonus * 0.25]
+      }))
+      items.sort((a, b) => scores.get(b)! - scores.get(a)!)
+    }
+  }
   let checked = 0
   const sets = Object.entries(requiredSets).map(([name, level]) => {
     const remaining = Array(choices.length + 1).fill(0) as number[]
@@ -284,7 +315,7 @@ function gearOptions(parts: Item[][], limit = 12000, requiredSets: Skills = {}, 
     }
     const items = choices[gear.length]
     // 各部位の候補を巡回して、上限時にも特定の頭防具に偏りにくくする。
-    const offset = items.length ? gear.reduce((sum, item) => sum + item.name.length, 0) % items.length : 0
+    const offset = !requirements && items.length ? gear.reduce((sum, item) => sum + item.name.length, 0) % items.length : 0
     for (let i = 0; i < items.length; i++) {
       const item = items[(i + offset) % items.length]
       visit([...gear, item])
@@ -333,7 +364,7 @@ export function search(query: Query, progress: (count: number) => void = () => {
   }
   const requirements = armorRequirements(query)
   const armorSearch = gearOptions(armorChoices, armorLimit, requiredSets, weapon?.sets ?? [], hardGoals,
-    requirements && requirements.length >= 4 ? requirements : undefined, [...feasibleCharms])
+    requirements && requirements.length >= 4 ? requirements : undefined, [...feasibleCharms], query.extra)
   const armor = distinctGear(armorSearch.options)
   const matches = new Map<string, Result>()
   let visits = 0

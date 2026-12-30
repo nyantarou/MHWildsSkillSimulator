@@ -25,6 +25,19 @@ test('巨戟スラッシュアックスでラギアβと限界突破した腕の
   const broader = search(relaxed, undefined, 1000000, 200)
   assert.equal(broader.incomplete, false)
   assert.ok(broader.results.some(r => armor.every((name, i) => r.gear[i + 1].name.replace('（限界突破）', '') === name)))
+  // 追加の早食いLv2が未達でも、必須の早食いLv1を満たす構成を残す。
+  const mixed = { ...relaxed, required: { ...relaxed.required }, extra: { 海竜の渦雷: 1, 早食い: 2, 鎖刃刺撃: 1 } }
+  delete mixed.required.属性変換
+  delete mixed.required.鎖刃刺撃
+  const withExtras = search(mixed, undefined, 1000000, 200)
+  assert.equal(withExtras.incomplete, false)
+  const match = withExtras.results.find(r => armor.every((name, i) => r.gear[i + 1].name.replace('（限界突破）', '') === name))
+  assert.ok(match)
+  assert.equal(match.skills.早食い, 1)
+  assert.equal(match.bonus, 2)
+  for (const build of withExtras.results) {
+    for (const [name, level] of Object.entries(mixed.required)) assert.ok(build.skills[name] >= level)
+  }
   const results = search(query, undefined, 1000000, 200).results
   const result = results.find(r => r.gear[3].name === 'ドシャグマアームβ（限界突破）')
   assert.ok(result)
