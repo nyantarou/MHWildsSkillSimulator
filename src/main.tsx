@@ -4,6 +4,8 @@ import { charmLabel, charmSpec, charms, equipment, jewels, parts, setRules, skil
 import { openStore } from './storage'
 import { empty, type Records, type Table } from './db'
 import { placements, type Query, type Result } from './search'
+import { importedCharm } from './charmImport'
+import { CharmImporter } from './CharmImporter'
 import './style.css'
 
 const pages = ['装備検索', '所持品', '保存済み', 'バックアップ', 'データ情報']
@@ -75,7 +77,8 @@ function App() {
   const worker = useRef<Worker | null>(null)
   const [running, setRunning] = useState(false)
   const inventory = Object.entries(data.charms).map(([id, value]) => ({
-    id, spec: charmSpec(id, value), nickname: JSON.parse(value).nickname
+    id, spec: charmSpec(id, value), nickname: JSON.parse(value).nickname as string,
+    record: JSON.parse(value)
   }))
   const owned = [...new Set(inventory.map(item => item.spec))]
   const matchingCharms = charms.filter(charm => charmSkills.every(name => !name || charm.skills[name]))
@@ -119,7 +122,8 @@ function App() {
 
   async function registerCharm() {
     const id = editing || crypto.randomUUID()
-    const value = JSON.stringify({ spec: choice, nickname })
+    const old = editing && inventory.find(item => item.id === editing)
+    const value = JSON.stringify({ ...(old && old.spec === choice ? old.record : {}), spec: choice, nickname })
     if (await save(db => db.update('charms', id, value))) clearCharm()
   }
 
@@ -147,7 +151,10 @@ function App() {
   function search() {
     stop('検索中…')
     const request = {
-      ...query, owned, stock: stock ? Object.fromEntries(Object.entries(data.decorations).map(([k, v]) => [k, Number(v)])) : undefined
+      ...query, owned, customCharms: [...new Map(inventory.flatMap(item => {
+        const charm = importedCharm(item.record)
+        return charm ? [[charmLabel(charm), charm] as const] : []
+      })).values()], stock: stock ? Object.fromEntries(Object.entries(data.decorations).map(([k, v]) => [k, Number(v)])) : undefined
     }
     const task = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.current = task
@@ -306,6 +313,9 @@ function App() {
       </section>
     </div>}
     {page === 1 && <div className="layout"><section><h2>所持護石</h2>
+      <CharmImporter disabled={!store || busy} onImport={rows => save(db => db.addCharms(Object.fromEntries(
+        rows.map(row => [crypto.randomUUID(), JSON.stringify(row)])
+      )), rows.length + ' 件の護石を登録しました')}/>
       <div className="charmFilter">
         {charmSkills.map((name, index) => <label key={index}>スキル{index + 1}
           <select value={name} onChange={e => {
@@ -321,6 +331,7 @@ function App() {
       </div>
       <select aria-label="護石" value={choice} onChange={e => setChoice(e.target.value)}>
         <option value="">護石を選択（{matchingCharms.length}件）</option>
+        {choice && !matchingCharms.some(c => charmLabel(c) === choice) && <option value={choice}>{choice}</option>}
         {matchingCharms.map(charmLabel).map(id => <option key={id}>{id}</option>)}
       </select>
       <input placeholder="名前（任意）" value={nickname} onChange={e => setNickname(e.target.value)}/>
@@ -338,7 +349,7 @@ function App() {
             setCharmSkills(['', ''])
           }}>編集</button>
           <button disabled={busy} onClick={() => update('charms', crypto.randomUUID(),
-            JSON.stringify({ spec: item.spec, nickname: item.nickname }))}>複製</button>
+            JSON.stringify(item.record))}>複製</button>
           <button disabled={busy} onClick={() => {
             if (editing === item.id) clearCharm()
             update('charms', item.id)

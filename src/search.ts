@@ -10,6 +10,7 @@ export type Query = {
   onlyOwned: boolean
   fixedCharm: string
   stock?: Skills
+  customCharms?: Charm[]
 }
 export type Result = {
   gear: Item[]
@@ -118,7 +119,8 @@ export function search(query: Query, progress: (count: number) => void = () => {
   const armorSearch = gearOptions(armorChoices, Math.min(12000, Math.max(1, limit)), requiredSets)
   const armor = armorSearch.options
   const matches = new Map<string, Result>()
-  const owned = charms.filter(c => query.owned.includes(charmLabel(c)))
+  const owned = [...new Map([...charms, ...(query.customCharms ?? [])].map(c => [charmLabel(c), c])).values()]
+    .filter(c => query.owned.includes(charmLabel(c)))
   let visits = 0
   let incomplete = false
   let reverse = false

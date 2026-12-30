@@ -1,6 +1,7 @@
 import type { Database, SqlJsStatic } from 'sql.js'
-import { charms, charmLabel, charmSpec, jewels, types, limits, equipment } from './catalog.ts'
+import { charms, charmLabel, charmSpec, jewels, types, limits, equipment, setRules } from './catalog.ts'
 import { equipmentSkills, placements, type Query, type Result } from './search.ts'
+import { importedCharm } from './charmImport.ts'
 
 export const tables = ['charms', 'decorations', 'builds', 'searches', 'settings'] as const
 export type Table = typeof tables[number]
@@ -13,7 +14,13 @@ const schema = tables.map(name =>
 const version = 1
 
 function validQuery(query: any) {
-  return query && types.includes(query.type) && typeof query.onlyOwned === 'boolean' &&
+  return query && (!query.customCharms || (Array.isArray(query.customCharms) && query.customCharms.every((c: any) =>
+    c && typeof c.name === 'string' && c.name.startsWith('持込・') && c.rule === 'ユーザー登録・生成未検証' &&
+    c.skills && typeof c.skills === 'object' && !Array.isArray(c.skills) && Object.entries(c.skills).length > 0 &&
+    Object.entries(c.skills).every(([name, level]) => typeof level === 'number' && Number.isInteger(level) && level > 0 && level <= limits[name] && !setRules[name]) &&
+    Array.isArray(c.slots) && c.slots.length <= 3 && c.slots.every((s: any) => s && ['武器', '防具'].includes(s.kind) && [1, 2, 3].includes(s.size)) &&
+    !c.sets
+  ))) && types.includes(query.type) && typeof query.onlyOwned === 'boolean' &&
     typeof query.fixedCharm === 'string' &&
     [query.fixed, query.excluded, query.owned].every(list =>
       Array.isArray(list) && list.every(item => item === null || typeof item === 'string')
@@ -32,7 +39,7 @@ function validBuild(query: Query, result: Result) {
   if (!gear.every(item => item !== undefined)) return false
   if (gear.some((item, i) => query.excluded.includes(item.name) || (query.fixed[i] && query.fixed[i] !== item.name))) return false
   if (result.charm && !Array.isArray(result.charm.slots)) return false
-  const charm = result.charm && charms.find(item => charmLabel(item) === charmLabel(result.charm!))
+  const charm = result.charm && [...charms, ...(query.customCharms ?? [])].find(item => charmLabel(item) === charmLabel(result.charm!))
   if (result.charm && !charm) return false
   if (query.fixedCharm && (!charm || charmLabel(charm) !== query.fixedCharm)) return false
   if (query.onlyOwned && (!charm || !query.owned.includes(charmLabel(charm)))) return false
@@ -89,7 +96,7 @@ function validate(value: unknown): Records {
       } else {
         const item = JSON.parse(data)
         if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('保存データが不正です')
-        if (name === 'charms' && (!charms.some(c => charmLabel(c) === charmSpec(id, data)) || typeof item.nickname !== 'string')) {
+        if (name === 'charms' && ((!charms.some(c => charmLabel(c) === charmSpec(id, data)) && !importedCharm(item)) || typeof item.nickname !== 'string')) {
           throw new Error('護石のデータが不正です')
         }
         if (name === 'searches' && (!validQuery(item.query) || typeof item.stock !== 'boolean')) {

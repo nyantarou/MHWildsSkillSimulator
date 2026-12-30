@@ -112,6 +112,14 @@ export async function openStore() {
         return records
       })
     },
+    async addCharms(values: Record<string, string>) {
+      return locked(async () => {
+        const records = await read()
+        Object.assign(records.charms, values)
+        await files.write(filename, encode(sql, records))
+        return records
+      })
+    },
     async backup(json: boolean) {
       return locked(async () => {
         const records = await read()
