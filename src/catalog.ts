@@ -1,6 +1,7 @@
 import weaponData from './weaponData.json' with { type: 'json' }
 import armorData from './armorData.json' with { type: 'json' }
 import armorJewels from './armorJewels.json' with { type: 'json' }
+import craftedData from './craftedCharms.json' with { type: 'json' }
 
 export type Skills = Record<string, number>
 export type Slot = { kind: '武器' | '防具'; size: number }
@@ -171,6 +172,12 @@ for (const row of rows) {
 
 export const slotLabel = (slots: Slot[]) => slots.map(s => s.kind + s.size).join(' / ') || 'なし'
 export const charmLabel = (charm: Charm) => charm.name + '（' + slotLabel(charm.slots) + '）'
+export const craftedCharms: Charm[] = craftedData.flatMap(row => {
+  const skills = row.skills as unknown as Skills
+  return Object.entries(skills).every(([name, lv]) => lv > 0 && lv <= (limits[name] ?? 0))
+    ? [{ name: row.name, skills, slots: [], rule: '生産護石' }] : []
+})
+export const allCharms = [...charms, ...craftedCharms]
 export function charmSpec(id: string, data: string) {
   return JSON.parse(data).spec ?? id
 }

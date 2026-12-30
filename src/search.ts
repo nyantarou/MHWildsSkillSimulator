@@ -1,4 +1,4 @@
-import { charms, charmLabel, equipment, gogmaWeapon, jewels, limits, setRules, skillGroups, type GogmaConfig, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
+import { allCharms, charms, craftedCharms, charmLabel, equipment, gogmaWeapon, jewels, limits, setRules, skillGroups, type GogmaConfig, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
 
 export type Query = {
   type: string
@@ -46,6 +46,48 @@ export function equipmentSkills(gear: Item[]) {
 const weaponSkills = new Set(Object.values(skillGroups.武器スキル).flatMap(group => Object.keys(group)))
 const jewelByName = new Map(jewels.map(jewel => [jewel.name, jewel]))
 
+// 武器候補全体の楽観的な上界で、必須の武器スキルを満たせない護石を除く。
+function possibleWeaponCharms(weapons: Item[], candidates: (Charm | undefined)[], required: Skills, stock?: Skills) {
+  const goals = Object.entries(required).filter(([name]) => weaponSkills.has(name))
+  if (!goals.length) return new Set(candidates)
+  const maxSlots = Array.from({ length: Math.max(0, ...weapons.map(w => w.slots.filter(s => s.kind === '武器').length)) }, (_, i) =>
+    Math.max(0, ...weapons.map(w => w.slots.filter(s => s.kind === '武器').map(s => s.size).sort((a, b) => b - a)[i] ?? 0)))
+  const base: Skills = Object.fromEntries(goals.map(([name]) => [name, Math.max(0, ...weapons.map(w => w.skills[name] ?? 0))]))
+  const decorations = jewels.filter(j => j.slots[0].kind === '武器' && (!stock || stock[j.name] > 0) && goals.some(([name]) => j.skills[name]))
+  const cache = new Map<string, boolean>()
+  function possible(charm?: Charm) {
+    const slots = [...maxSlots, ...(charm?.slots ?? []).filter(s => s.kind === '武器').map(s => s.size)].sort((a, b) => b - a)
+    const levels = goals.map(([name]) => (base[name] ?? 0) + (charm?.skills[name] ?? 0))
+    const key = JSON.stringify([slots, levels])
+    const cached = cache.get(key)
+    if (cached !== undefined) return cached
+    let nodes = 0
+    const memo = new Set<string>()
+    function visit(values: number[], sizes: number[]): boolean {
+      if (goals.every(([, level], i) => values[i] >= level)) return true
+      if (!sizes.length) return false
+      if (++nodes > 10000) return true // 判定しきれない場合は候補を残す。
+      const state = sizes.join('') + ':' + values.map((v, i) => Math.min(v, goals[i][1])).join(',')
+      if (memo.has(state)) return false
+      memo.add(state)
+      const missing = goals.map(([name, level], i) => ({ name, level, i })).filter(g => values[g.i] < g.level)
+      const choices = missing.map(g => decorations.filter(j => j.skills[g.name] && sizes.some(s => s >= j.slots[0].size)))
+        .sort((a, b) => a.length - b.length)[0]
+      for (const j of choices) {
+        const slot = sizes.findLastIndex(s => s >= j.slots[0].size)
+        if (slot < 0) continue
+        const next = values.map((v, i) => v + (j.skills[goals[i][0]] ?? 0))
+        if (visit(next, sizes.filter((_, i) => i !== slot))) return true
+      }
+      return false
+    }
+    const result = visit(levels, slots)
+    cache.set(key, result)
+    return result
+  }
+  return new Set(candidates.filter(possible))
+}
+
 // 大きい珠から、条件を満たす最小の枠へ入れる。旧保存データも同じ手順で再現する。
 export function placements(gear: Item[], charm: Charm | undefined, used: Skills) {
   const items = charm ? [...gear, charm] : gear
@@ -66,12 +108,70 @@ export function placements(gear: Item[], charm: Charm | undefined, used: Skills)
 }
 
 type Half = Omit<Result, 'charm'>
+
+class Heap<T> {
+  private items: T[] = []
+  private before: (a: T, b: T) => boolean
+  constructor(before: (a: T, b: T) => boolean) { this.before = before }
+  get size() { return this.items.length }
+  push(value: T) {
+    const items = this.items
+    let i = items.length
+    items.push(value)
+    while (i > 0) {
+      const parent = (i - 1) >> 1
+      if (!this.before(value, items[parent])) break
+      items[i] = items[parent]
+      i = parent
+    }
+    items[i] = value
+  }
+  pop() {
+    const items = this.items
+    const first = items[0], last = items.pop()!
+    if (items.length) {
+      let i = 0
+      while (i * 2 + 1 < items.length) {
+        let child = i * 2 + 1
+        if (child + 1 < items.length && this.before(items[child + 1], items[child])) child++
+        if (!this.before(items[child], last)) break
+        items[i] = items[child]
+        i = child
+      }
+      items[i] = last
+    }
+    return first
+  }
+}
 type Gear = { gear: Item[]; total: Skills; slots: Slot[] }
 
-function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = []) {
+function distinctGear(options: Gear[]) {
+  const distinct = new Map<string, Gear>()
+  for (const option of options) {
+    const key = JSON.stringify([
+      Object.entries(option.total).sort(([a], [b]) => a.localeCompare(b)),
+      option.slots.map(s => s.kind + s.size).sort()
+    ])
+    if (!distinct.has(key)) distinct.set(key, option)
+  }
+  return [...distinct.values()]
+}
+
+function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}, initialSets: string[] = [], hardGoals: Skills = {}) {
   const options: Gear[] = []
   let truncated = false
+  const bounds = Object.entries(hardGoals).map(([name, level]) => {
+    const remaining = Array(choices.length + 1).fill(0) as number[]
+    for (let i = choices.length - 1; i >= 0; i--) {
+      remaining[i] = remaining[i + 1] + Math.max(0, ...choices[i].map(item => item.skills[name] ?? 0))
+    }
+    return { name, level, remaining }
+  })
   function visit(gear: Item[]) {
+    for (const { name, level, remaining } of bounds) {
+      const have = gear.reduce((sum, item) => sum + (item.skills[name] ?? 0), 0)
+      if (have + remaining[gear.length] < level) return
+    }
     for (const [name, level] of Object.entries(requiredSets)) {
       const needed = setRules[name].pieces[level - 1]
       const count = Number(initialSets.includes(name)) + gear.filter(item => item.sets?.includes(name)).length
@@ -100,7 +200,7 @@ function gearOptions(choices: Item[][], limit = 12000, requiredSets: Skills = {}
   return { options, truncated }
 }
 
-export function search(query: Query, progress: (count: number) => void = () => {}, limit = 1000000) {
+export function search(query: Query, progress: (count: number) => void = () => {}, limit = 1000000, resultLimit = Infinity) {
   const catalog = equipment(query.type)
   const weapon = query.gogma && gogmaWeapon(query.type, query.gogma)
   const choices = catalog.map((items, index) => (index === 0 && weapon ? [weapon] : items).filter(item =>
@@ -118,16 +218,33 @@ export function search(query: Query, progress: (count: number) => void = () => {
       (item.sets ?? []).filter(name => relevantSets.has(name)).length * 3
     return [...distinct.values()].sort((a, b) => score(b) - score(a))
   })
-  const weapons = gearOptions([choices[0]]).options
+  const weapons = distinctGear(gearOptions([choices[0]]).options)
   const requiredSets = Object.fromEntries(Object.entries(query.required).filter(([name]) => setRules[name]))
-  const armorSearch = gearOptions(armorChoices, Math.min(12000, Math.max(1, limit)), requiredSets, weapon?.sets ?? [])
-  const armor = armorSearch.options
+  const armorLimit = Math.min(12000, Math.max(1, limit))
+  const candidatesForBounds = query.onlyOwned
+    ? [...allCharms, ...(query.customCharms ?? [])].filter(c => query.owned.includes(charmLabel(c)))
+    : [...allCharms, ...(query.customCharms ?? [])]
+  const feasibleCharms = possibleWeaponCharms(choices[0], [...candidatesForBounds, undefined], query.required, query.stock)
+  const availableCharms = candidatesForBounds.filter(c => feasibleCharms.has(c))
+  const armorJewelSkills = new Set(jewels.filter(j => j.slots[0].kind === '防具' && (!query.stock || query.stock[j.name] > 0))
+    .flatMap(j => Object.keys(j.skills)))
+  // 装飾品で補えない必須技能だけを枝刈りに使う。護石の最大寄与は楽観的に見積もる。
+  const hardGoals: Skills = {}
+  for (const [name, level] of Object.entries(query.required)) {
+    if (weaponSkills.has(name) || setRules[name] || armorJewelSkills.has(name)) continue
+    const charmMax = Math.max(0, ...availableCharms.map(c => c.skills[name] ?? 0))
+    if (level > charmMax) hardGoals[name] = level - charmMax
+  }
+  const armorSearch = gearOptions(armorChoices, armorLimit, requiredSets, weapon?.sets ?? [], hardGoals)
+  const armor = distinctGear(armorSearch.options)
   const matches = new Map<string, Result>()
-  const owned = [...new Map([...charms, ...(query.customCharms ?? [])].map(c => [charmLabel(c), c])).values()]
+  const owned = [...new Map([...allCharms, ...(query.customCharms ?? [])].map(c => [charmLabel(c), c])).values()]
     .filter(c => query.owned.includes(charmLabel(c)))
   let visits = 0
   let incomplete = false
   let reverse = false
+  let limited = false
+  const rank = (a: Result, b: Result) => Number(Boolean(b.charm)) - Number(Boolean(a.charm)) || compare(a, b)
 
   function solve(kind: Slot['kind'], options: Gear[]) {
     const belongs = (key: string) => weaponSkills.has(key) === (kind === '武器')
@@ -242,15 +359,16 @@ export function search(query: Query, progress: (count: number) => void = () => {
   function run(options: (Charm | undefined)[]) {
     for (const charm of options) {
       if (incomplete) break
+      // 逆算候補も武器条件の上界を確認する。
+      if (!feasibleCharms.has(charm)) continue
       const first = solveWeapons(charm)
       if (!first.length) continue
       const second = solveArmor(charm)
       const key = charm ? charmLabel(charm) : ''
-      for (const weapon of first) {
-        for (const body of second) {
+      function add(weapon: Half, body: Half) {
           if (++visits > limit) {
             incomplete = true
-            return
+            return undefined
           }
           const result = {
             gear: [...weapon.gear, ...body.gear], charm,
@@ -260,7 +378,40 @@ export function search(query: Query, progress: (count: number) => void = () => {
           const id = key + (reverse ? '' : JSON.stringify(result.skills))
           const previous = matches.get(id)
           if (!previous || compare(result, previous) < 0) matches.set(id, result)
+          return id
+      }
+      if (!Number.isFinite(resultLimit)) {
+        for (const weapon of first) for (const body of second) {
+          if (!add(weapon, body)) return
         }
+        continue
+      }
+      // 両側を評価順に並べ、良い組合せから必要な数だけ取り出す。
+      const left = [...first].sort(compare), right = [...second].sort(compare)
+      type Pair = Score & { i: number; j: number }
+      const heap = new Heap<Pair>((a, b) => compare(a, b) < 0 || (compare(a, b) === 0 && (a.i < b.i || (a.i === b.i && a.j < b.j))))
+      const seen = new Set<number>()
+      const push = (i: number, j: number) => {
+        if (i >= left.length || j >= right.length || seen.has(i * right.length + j)) return
+        seen.add(i * right.length + j)
+        heap.push({ i, j, bonus: left[i].bonus + right[j].bonus, excess: left[i].excess + right[j].excess, cost: left[i].cost + right[j].cost })
+      }
+      const distinct = new Set<string>()
+      const take = reverse ? 1 : Math.max(1, Math.floor(resultLimit))
+      push(0, 0)
+      while (heap.size && distinct.size < take && !incomplete) {
+        const { i, j } = heap.pop()
+        const id = add(left[i], right[j])
+        if (id !== undefined) distinct.add(id)
+        push(i + 1, j)
+        push(i, j + 1)
+      }
+      if (heap.size) limited = true
+      if (matches.size > resultLimit) {
+        const best = [...matches.entries()].sort((a, b) => rank(a[1], b[1])).slice(0, resultLimit)
+        matches.clear()
+        for (const [id, result] of best) matches.set(id, result)
+        limited = true
       }
     }
   }
@@ -269,13 +420,15 @@ export function search(query: Query, progress: (count: number) => void = () => {
     run(owned.filter(c => charmLabel(c) === query.fixedCharm))
   } else {
     run(query.onlyOwned ? owned : [...owned, undefined])
+    if (!matches.size && !query.onlyOwned && !incomplete) {
+      const craftable = craftedCharms.filter(c => !owned.includes(c) && Object.keys(c.skills).some(name => goals[name]))
+      run(craftable)
+    }
     if (!matches.size && !incomplete && !query.onlyOwned) {
       reverse = true
       run(charms.filter(c => !owned.includes(c)))
     }
   }
-  const results = [...matches.values()].sort((a, b) =>
-    Number(Boolean(b.charm)) - Number(Boolean(a.charm)) || compare(a, b)
-  )
-  return { results, incomplete: incomplete || armorSearch.truncated, reverse, visits }
+  const results = [...matches.values()].sort(rank)
+  return { results, incomplete: incomplete || armorSearch.truncated, reverse, visits, limited }
 }

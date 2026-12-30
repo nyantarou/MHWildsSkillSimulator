@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
-import { charmLabel, charmSpec, charms, equipment, gogmaWeapon, gogmaSeries, gogmaGroups, jewels, parts, setRules, skillGroups, skillLabel, slotLabel, types, type Item, type Skills } from './catalog'
+import { allCharms, charmLabel, charmSpec, charms, equipment, gogmaWeapon, gogmaSeries, gogmaGroups, jewels, parts, setRules, skillGroups, skillLabel, slotLabel, types, type Item, type Skills } from './catalog'
 import { openStore } from './storage'
 import { empty, type Records, type Table } from './db'
 import { placements, type Query, type Result } from './search'
@@ -63,6 +63,7 @@ function App() {
     catch { return defaults }
   })
   const [stock, setStock] = useState(false)
+  const [fastSearch, setFastSearch] = useState(true)
   const [filter, setFilter] = useState('')
   const [choice, setChoice] = useState('')
   const [charmSkills, setCharmSkills] = useState(['', ''])
@@ -85,7 +86,7 @@ function App() {
     record: JSON.parse(value)
   }))
   const owned = [...new Set(inventory.map(item => item.spec))]
-  const matchingCharms = charms.filter(charm => charmSkills.every(name => !name || charm.skills[name]))
+  const matchingCharms = allCharms.filter(charm => charmSkills.every(name => !name || charm.skills[name]))
   const savedBuilds = useMemo(() => Object.entries(data.builds).map(([name, json]) => ({
     name, build: JSON.parse(json) as Build
   })), [data.builds])
@@ -183,9 +184,12 @@ function App() {
       setResultCount(data.count)
       setRunning(false)
       const label = data.reverse ? '入手候補の護石' : '装備構成'
-      setMessage(label + ' ' + data.count + ' 件' + (data.incomplete ? '・探索上限に達しました。結果は一部です。護石の必要性も未確定です。' : ''))
+      setMessage((data.count ? label + ' ' + data.count + ' 件' : '指定条件の成立例が収録データ内で見つかりませんでした。') +
+        (data.limited ? '・高速検索の上位表示です。全件表示は高速検索を解除してください。' : '') +
+        (data.incomplete ? '・探索上限に達しました。結果は一部です。護石の必要性も未確定です。' : '') +
+        (!data.count ? ' 実際の装備がある場合は、装備の固定・除外から各部位を指定して確認できます。' : ''))
     }
-    task.postMessage({ query: request, page: 0, size: pageSize })
+    task.postMessage({ query: request, page: 0, size: pageSize, resultLimit: fastSearch ? 200 : undefined })
   }
 
   function showPage(page: number, size = pageSize) {
@@ -310,6 +314,7 @@ function App() {
         </select></label>
         <label><input type="checkbox" checked={query.onlyOwned} onChange={e => setQuery({ ...query, onlyOwned: e.target.checked })}/>登録済みの護石のみ</label>
         <label><input type="checkbox" checked={stock} onChange={e => setStock(e.target.checked)}/>所持装飾品のみ</label>
+        <label><input type="checkbox" checked={fastSearch} onChange={e => setFastSearch(e.target.checked)}/>高速検索（上位200件）</label>
         {running ? <button className="primary" onClick={() => stop('検索を中止しました')}>中止</button> :
           <button className="primary" disabled={!store || busy || Boolean(query.fixedCharm && !owned.includes(query.fixedCharm))} onClick={search}>検索する</button>}
         {query.fixedCharm && !owned.includes(query.fixedCharm) && <p>固定する護石を選び直してください。</p>}
@@ -347,7 +352,7 @@ function App() {
             setChoice('')
           }}>
             <option value="">指定なし</option>
-            {[...new Set(charms.map(charm => Object.keys(charm.skills)[index]))].map(skill =>
+            {[...new Set(allCharms.map(charm => Object.keys(charm.skills)[index]).filter(Boolean))].map(skill =>
               <option key={skill}>{skill}</option>
             )}
           </select>
@@ -431,7 +436,7 @@ function App() {
     </section>}
     {page === 4 && <section><h2>ゲームデータ</h2>
       <p>調査対象 Ver.1.043.00.00　資料照合日 2026-12-30</p>
-      <p>固定性能の武器{weaponCount}点、防具{armorCount}点、装飾品{jewels.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。対象ブラウザはChromeとSafariです。実機照合、可変武器、特殊発動条件には未確認の範囲があります。</p>
+      <p>固定性能の武器{weaponCount}点、防具{armorCount}点、装飾品{jewels.length}点、生産護石{allCharms.length - charms.length}点、鑑定護石のレア7・8（C＋G）{charms.length}種を収録。対象ブラウザはChromeとSafariです。実機照合、可変武器、特殊発動条件には未確認の範囲があります。</p>
       <p>出典　<a href="https://github.com/EXXXI/WildsSim">WildsSim</a> · <a href="https://docs.wilds.mhdb.io/">MHDB</a> · <a href="https://gamerch.com/mhwilds/937094">抽選表</a> · <a href="https://mhwilds.wiki-db.com/sim/">MH Wildsスキルシミュ(泣)</a></p>
       <p>非公式のファンツールです。</p>
       {['防具', ...types].map(type => <details key={type}><summary>{type}</summary>
