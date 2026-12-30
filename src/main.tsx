@@ -9,12 +9,13 @@ import { CharmImporter } from './CharmImporter'
 import { ExtraGoals, SlotSkills } from './SlotSkills'
 import { BuildMetrics, WeaponInputs } from './BuildMetrics'
 import { addJewel } from './slotChoices'
-import { parseSkillSelection, skillPreferenceKey } from './skillPreferences'
+import { defaultGogma, gogmaPreferenceKey, parseGogmaSelection, parseSkillSelection, skillPreferenceKey } from './skillPreferences'
 import './style.css'
 
 const pages = ['装備検索', '所持品', '保存済み', 'バックアップ', 'データ情報']
 const defaults: Query = {
   type: types[0], required: { 攻撃: 5, ランナー: 3 }, extra: { 気絶耐性: 3 },
+  gogma: defaultGogma,
   fixed: [], excluded: [], owned: [], fixedCharm: '', onlyOwned: false, limitBreak: true
 }
 type Build = { result: Result; query: Query }
@@ -66,9 +67,13 @@ function App() {
   const [status, setStatus] = useState('データを読み込んでいます')
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState<Query>(() => {
-    try { return { ...defaults, ...parseSkillSelection(localStorage.getItem(skillPreferenceKey)) } }
+    try {
+      const gogma = parseGogmaSelection(localStorage.getItem(gogmaPreferenceKey))
+      return { ...defaults, ...parseSkillSelection(localStorage.getItem(skillPreferenceKey)), gogma }
+    }
     catch { return defaults }
   })
+  const lastGogma = useRef(query.gogma ?? defaultGogma)
   const [stock, setStock] = useState(false)
   const [fastSearch, setFastSearch] = useState(true)
   const [filter, setFilter] = useState('')
@@ -111,6 +116,14 @@ function App() {
       localStorage.setItem(skillPreferenceKey, JSON.stringify({ required: query.required, extra: query.extra }))
     } catch { /* ブラウザが保存を禁止している場合も検索は利用できる。 */ }
   }, [query.required, query.extra])
+  useEffect(() => {
+    if (!query.gogma) return
+    const { series, group } = query.gogma
+    lastGogma.current = { series, group }
+    try {
+      localStorage.setItem(gogmaPreferenceKey, JSON.stringify(lastGogma.current))
+    } catch { /* 保存できない場合も同じ画面での切り替えには対応する。 */ }
+  }, [query.gogma])
 
   async function save(task: (db: Store) => Promise<Records>, success = '保存しました') {
     if (!store || busy) return
@@ -228,7 +241,7 @@ function App() {
       const records = await db.replace(file, undo)
       stop('')
       setSelected([])
-      setQuery(defaults)
+      setQuery(file || undo ? { ...defaults, gogma: lastGogma.current } : defaults)
       clearCharm()
       return records
     }, 'データを更新しました')
@@ -257,7 +270,7 @@ function App() {
           {types.map(type => <option key={type}>{type}</option>)}
         </select></label>
         <label><input type="checkbox" checked={Boolean(query.gogma)} onChange={e => setQuery({ ...query,
-          gogma: e.target.checked ? { series: '黒蝕竜の力', group: 'ヌシの魂' } : undefined,
+          gogma: e.target.checked ? lastGogma.current : undefined,
           fixed: ['', ...query.fixed.slice(1)]
         })}/>巨戟アーティア武器を使用</label>
         {query.gogma && <>

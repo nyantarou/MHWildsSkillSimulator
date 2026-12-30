@@ -1,7 +1,17 @@
-import { limits, type Skills } from './catalog.ts'
+import { limits, validGogma, type GogmaConfig, type Skills } from './catalog.ts'
 
 export type SkillSelection = { required: Skills; extra: Skills }
 export const skillPreferenceKey = 'MHWildsSkillSimulator.skillSelection.v1'
+export const gogmaPreferenceKey = 'MHWildsSkillSimulator.gogmaSelection.v1'
+export const defaultGogma = { series: '黒蝕竜の力', group: 'ヌシの魂' }
+
+export function parseGogmaSelection(text: string | null): GogmaConfig {
+  try {
+    const value = JSON.parse(text ?? 'null')
+    if (validGogma(value)) return { series: value.series, group: value.group }
+  } catch { /* 壊れた設定は初期値に戻す。 */ }
+  return defaultGogma
+}
 
 // 保存形式を検証し、未知の技能や上限を超えた値を復元しない。
 export function parseSkillSelection(text: string | null): SkillSelection | undefined {
