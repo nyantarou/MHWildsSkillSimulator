@@ -7,7 +7,7 @@ const base = { type: '大剣', required: {}, extra: {}, fixed: [], excluded: [],
 
 test('必須達成済みでも、追加達成数が伸びる未所持護石を構成付きで提案する', () => {
   const fixed = ['ホープブレイドⅤ', ...equipment('大剣').slice(1).map(items => items[0].name)]
-  const owned = [charmLabel(charms[0])]
+  const owned = [charmLabel(charms.find(c => c.skills.攻撃 && c.skills.気絶耐性))]
   const query = { ...base, fixed, owned, required: { 攻撃: 2 }, extra: { 攻撃: 5, ランナー: 3 }, stock: { '攻撃珠Ⅱ【２】': 1 } }
   const found = search(query, undefined, 1000000, 200)
   assert.equal(found.reverse, false)

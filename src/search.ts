@@ -1,4 +1,4 @@
-import { allCharms, charms, craftedCharms, charmLabel, equipment, upgradedArmor, gogmaWeapon, jewels, limits, setRules, skillGroups, type GogmaConfig, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
+import { charmByLabel, charms, craftedCharms, charmLabel, equipment, upgradedArmor, gogmaWeapon, jewels, limits, setRules, skillGroups, type GogmaConfig, type Skills, type Item, type Charm, type Slot } from './catalog.ts'
 
 export type Query = {
   type: string
@@ -348,10 +348,26 @@ export function search(query: Query, progress: (count: number) => void = () => {
   const weapons = distinctGear(gearOptions([choices[0]]).options)
   const requiredSets = Object.fromEntries(Object.entries(query.required).filter(([name]) => setRules[name]))
   const armorLimit = Math.min(12000, Math.max(1, limit))
-  const owned = [...new Map([...allCharms, ...(query.customCharms ?? [])].map(c => [charmLabel(c), c])).values()]
-    .filter(c => query.owned.includes(charmLabel(c)))
+  const inventory = new Map(charmByLabel)
+  for (const charm of query.customCharms ?? []) inventory.set(charmLabel(charm), charm)
+  const owned = [...new Set(query.owned)].flatMap(label => {
+    const charm = inventory.get(label)
+    return charm ? [charm] : []
+  })
+  // 指定スキルと枠が等しい未所持護石は代表を1件だけ検索する。所持護石は個別に扱う。
+  const appraised = new Map<string, Charm>()
+  if (!query.onlyOwned && !query.fixedCharm) {
+    const registered = new Set(owned)
+    for (const charm of charms) {
+      if (registered.has(charm)) continue
+      const skills = Object.entries(charm.skills).filter(([name]) => goals[name])
+      const key = JSON.stringify([skills, charm.slots])
+      if (!appraised.has(key)) appraised.set(key, charm)
+    }
+  }
+  const unowned = [...appraised.values()]
   const candidates = query.fixedCharm ? owned.filter(c => charmLabel(c) === query.fixedCharm)
-    : query.onlyOwned ? owned : [...owned, ...allCharms, undefined]
+    : query.onlyOwned ? owned : [...owned, ...unowned, ...craftedCharms, undefined]
   const feasibleCharms = possibleWeaponCharms(choices[0], candidates, query.required, query.stock)
   const availableCharms = [...feasibleCharms].filter(c => c !== undefined)
   const armorJewelSkills = new Set(jewels.filter(j => j.slots[0].kind === '防具' && (!query.stock || query.stock[j.name] > 0))
@@ -598,15 +614,14 @@ export function search(query: Query, progress: (count: number) => void = () => {
     }
     if (!matches.size && !incomplete && !query.onlyOwned) {
       reverse = true
-      for (const charm of charms) {
-        if (owned.includes(charm)) continue
+      for (const charm of unowned) {
         const result = bestForCharm(charm)
         if (result) matches.set(charmLabel(charm), result)
       }
     }
     if (bestOwned && !query.onlyOwned && !incomplete && bestOwned.bonus < Object.keys(query.extra).length) {
       const targets = Object.entries(query.extra)
-      for (const charm of allCharms) {
+      for (const charm of [...unowned, ...craftedCharms]) {
         if (owned.includes(charm) || (!charm.slots.length && !Object.keys(charm.skills).some(name => goals[name]))) continue
         const result = bestForCharm(charm)
         if (!result || result.bonus <= bestOwned.bonus) continue

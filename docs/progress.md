@@ -62,6 +62,8 @@
 変更時は日付、対象版、データ出典、実施したテスト、未解決点を追記する。
 ## 所持護石のCSV一括登録
 
+2026-12-31に鑑定護石のC＋Gを40技能×34技能×6枠構成の8,160種に拡張しました。黒蝕竜の力とヌシの魂を付与したスラッシュアックスの必須16条件で、達人芸Lv1・無我の境地Lv3（防具1・1）が入手候補に出ることを確認しました。防具5部位と装飾品を指定した場合も成立します。[抽選グループ](https://github.com/EXXXI/WildsSim/blob/main/src/SimModel/MHWilds_GROUP_SHININGCHARM.csv) · [枠の組み合わせ](https://github.com/EXXXI/WildsSim/blob/main/src/SimModel/MHWilds_COMBO_SHININGCHARM.csv) · [抽選表](https://gamerch.com/mhwilds/937094)
+
 スキル名・Lvの3組と枠情報6列からなる12列のテキストを、所持品画面で貼り付けまたはファイル選択して登録できます。末尾6列の意味は入力元の仕様に合わせて指定します。元の列と指定内容はSQLite・JSONバックアップに保持します。Lv0は発動に含めず、重複行は別個の所持品として保存します。
 
 共有されたMH Wildsスキルシミュの画面と先頭5行を照合し、末尾は防具枠Lv 3列、武器枠Lv 3列の順を初期設定としました。0は枠なしとして扱います。

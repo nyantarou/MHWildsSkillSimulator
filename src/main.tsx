@@ -24,6 +24,9 @@ type Store = Awaited<ReturnType<typeof openStore>>
 const storePromise = openStore()
 const weaponCount = types.reduce((sum, type) => sum + equipment(type)[0].length, 0)
 const armorCount = equipment(types[0]).slice(1).flat().length
+const charmSkillChoices = [0, 1].map(index =>
+  [...new Set(allCharms.map(charm => Object.keys(charm.skills)[index]).filter(Boolean))]
+)
 
 function matchesItem(item: Item, filter: string) {
   const names = [item.name, ...Object.keys(item.skills), ...(item.sets ?? [])]
@@ -104,7 +107,8 @@ function App() {
     record: JSON.parse(value)
   }))
   const owned = [...new Set(inventory.map(item => item.spec))]
-  const matchingCharms = allCharms.filter(charm => charmSkills.every(name => !name || charm.skills[name]))
+  const matchingCharms = useMemo(() => allCharms.filter(charm => charmSkills.every(name => !name || charm.skills[name])), [charmSkills])
+  const visibleCharms = matchingCharms.length > 500 ? matchingCharms.filter(c => c.rule === '生産護石') : matchingCharms
   const savedBuilds = useMemo(() => Object.entries(data.builds).map(([name, json]) => ({
     name, build: JSON.parse(json) as Build
   })), [data.builds])
@@ -428,16 +432,17 @@ function App() {
             setChoice('')
           }}>
             <option value="">指定なし</option>
-            {[...new Set(allCharms.map(charm => Object.keys(charm.skills)[index]).filter(Boolean))].map(skill =>
+            {charmSkillChoices[index].map(skill =>
               <option key={skill}>{skill}</option>
             )}
           </select>
         </label>)}
       </div>
+      {matchingCharms.length > 500 && <p className="goalHint">鑑定護石はスキル1とスキル2を指定して絞り込めます。</p>}
       <select aria-label="護石" value={choice} onChange={e => setChoice(e.target.value)}>
-        <option value="">護石を選択（{matchingCharms.length}件）</option>
-        {choice && !matchingCharms.some(c => charmLabel(c) === choice) && <option value={choice}>{choice}</option>}
-        {matchingCharms.map(charmLabel).map(id => <option key={id}>{id}</option>)}
+        <option value="">{matchingCharms.length > 500 ? '生産護石を選択' : '護石を選択'}（{visibleCharms.length}件）</option>
+        {choice && !visibleCharms.some(c => charmLabel(c) === choice) && <option value={choice}>{choice}</option>}
+        {visibleCharms.map(charmLabel).map(id => <option key={id}>{id}</option>)}
       </select>
       <input placeholder="名前（任意）" value={nickname} onChange={e => setNickname(e.target.value)}/>
       <button disabled={!store || busy || !choice} onClick={registerCharm}>{editing ? '更新' : '登録'}</button>

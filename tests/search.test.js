@@ -61,7 +61,7 @@ test('14武器種の武器と装備・護石の技能参照が有効', () => {
   assert.equal(weapons.filter(w => w.name.startsWith('ホープ')).length, 70)
   assert.equal(new Set(jewels.map(j => j.name)).size, jewels.length)
   assert.deepEqual(equipment('弓')[0][4].skills, { 弾導強化: 3, 見切り: 1 })
-  assert.equal(new Set(charms.map(charmLabel)).size, 234)
+  assert.equal(new Set(charms.map(charmLabel)).size, 8160)
   for (const item of [...weapons, ...equipment('大剣').slice(1).flat(), ...charms, ...jewels]) {
     for (const [name, level] of Object.entries(item.skills)) assert.ok(level > 0 && level <= limits[name])
   }

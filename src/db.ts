@@ -1,5 +1,5 @@
 import type { Database, SqlJsStatic } from 'sql.js'
-import { allCharms, charmLabel, charmSpec, jewels, types, limits, equipment, upgradedArmor, setRules, validGogma, gogmaWeapon } from './catalog.ts'
+import { charmByLabel, charmLabel, charmSpec, jewels, types, limits, equipment, upgradedArmor, setRules, validGogma, gogmaWeapon } from './catalog.ts'
 import { equipmentSkills, placements, type Query, type Result } from './search.ts'
 import { importedCharm } from './charmImport.ts'
 
@@ -48,7 +48,8 @@ function validBuild(query: Query, result: Result) {
     return query.excluded.includes(name) || (query.fixed[i] && query.fixed[i] !== name)
   })) return false
   if (result.charm && !Array.isArray(result.charm.slots)) return false
-  const charm = result.charm && [...allCharms, ...(query.customCharms ?? [])].find(item => charmLabel(item) === charmLabel(result.charm!))
+  const charm = result.charm && (charmByLabel.get(charmLabel(result.charm)) ??
+    query.customCharms?.find(item => charmLabel(item) === charmLabel(result.charm!)))
   if (result.charm && !charm) return false
   if (query.fixedCharm && (!charm || charmLabel(charm) !== query.fixedCharm)) return false
   if (query.onlyOwned && (!charm || !query.owned.includes(charmLabel(charm)))) return false
@@ -105,7 +106,7 @@ function validate(value: unknown): Records {
       } else {
         const item = JSON.parse(data)
         if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('保存データが不正です')
-        if (name === 'charms' && ((!allCharms.some(c => charmLabel(c) === charmSpec(id, data)) && !importedCharm(item)) || typeof item.nickname !== 'string')) {
+        if (name === 'charms' && ((!charmByLabel.has(charmSpec(id, data)) && !importedCharm(item)) || typeof item.nickname !== 'string')) {
           throw new Error('護石のデータが不正です')
         }
         if (name === 'searches' && (!validQuery(item.query) || typeof item.stock !== 'boolean')) {

@@ -159,6 +159,24 @@ export const jewels = [
 ]
 
 // WildsSim 3,7,0 と Gamerch C,G の一致行のみ。各行はレア度と枠を一体で保持する。
+const groupC: Skills = {
+  砲術: 3, 攻撃: 3, 弾導強化: 3, 爆破属性強化: 3, 鈍器使い: 3, チャージマスター: 3,
+  '抜刀術【技】': 3, '会心撃【属性】': 3, 見切り: 3, '会心撃【特殊】': 3, 龍属性攻撃強化: 3,
+  火属性攻撃強化: 3, 集中: 3, ガード性能: 3, ガード強化: 3, 匠: 3, 氷属性攻撃強化: 3,
+  達人芸: 1, 心眼: 3, '通常弾・通常矢強化': 1, 攻めの守勢: 3, ファーストショット: 3,
+  麻痺ビン追加: 1, 麻痺属性強化: 3, '貫通弾・竜の矢強化': 1, 毒属性強化: 3, 強化持続: 3,
+  剛刃研磨: 3, '抜刀術【力】': 3, 速射強化: 1, 高速変形: 3, 業物: 3, 睡眠属性強化: 3,
+  睡眠ビン追加: 1, ＫＯ術: 3, '散弾・剛射強化': 1, スタミナ奪取: 3, フォースショット: 3,
+  雷属性攻撃強化: 3, 水属性攻撃強化: 3
+}
+const groupG: Skills = {
+  無我の境地: 3, 拘束耐性: 3, 爆破やられ耐性: 3, 裂傷耐性: 3, ボマー: 3, 植生学: 4,
+  体術: 4, 防御: 4, 精霊の加護: 3, 龍耐性: 3, 火耐性: 3, ひるみ軽減: 3, 満足感: 3,
+  地質学: 3, 腹減り耐性: 3, 氷耐性: 3, 威嚇: 3, 防御力ＤＯＷＮ耐性: 3, アイテム使用強化: 3,
+  ランナー: 3, 麻痺耐性: 3, 毒耐性: 3, 納刀術: 3, 回復速度: 3, 体力回復量ＵＰ: 3,
+  睡眠耐性: 3, 早食い: 3, 気絶耐性: 3, 環境利用の知識: 3, 雷耐性: 3, 耐震: 3,
+  水耐性: 3, 広域化: 4, 風圧耐性: 3
+}
 const rows = [
   { rarity: 7, weapon: [], armor: [1] },
   { rarity: 7, weapon: [], armor: [1, 1] },
@@ -169,15 +187,11 @@ const rows = [
 ]
 export const charms: Charm[] = []
 for (const row of rows) {
-  for (const first of ['攻撃', '見切り', '弾導強化']) {
-    const groupG = {
-      気絶耐性: 3, 精霊の加護: 3, ランナー: 3, 体術: 4, 防御: 4, ひるみ軽減: 3,
-      満足感: 3, 毒耐性: 3, 納刀術: 3, 体力回復量ＵＰ: 3, 睡眠耐性: 3, 早食い: 3, 耐震: 3
-    }
+  for (const [first, firstLevel] of Object.entries(groupC)) {
     for (const [second, level] of Object.entries(groupG)) {
-      const name = `レア${row.rarity}・${first} Lv3・${second} Lv${level}`
+      const name = `レア${row.rarity}・${first} Lv${firstLevel}・${second} Lv${level}`
       const slots = [...item('', {}, row.weapon, '武器').slots, ...item('', {}, row.armor).slots]
-      charms.push({ name, slots, skills: { [first]: 3, [second]: level }, rule: `R${row.rarity} C+G` })
+      charms.push({ name, slots, skills: { [first]: firstLevel, [second]: level }, rule: `R${row.rarity} C+G` })
     }
   }
 }
@@ -190,6 +204,7 @@ export const craftedCharms: Charm[] = craftedData.flatMap(row => {
     ? [{ name: row.name, skills, slots: [], rule: '生産護石' }] : []
 })
 export const allCharms = [...charms, ...craftedCharms]
+export const charmByLabel = new Map(allCharms.map(charm => [charmLabel(charm), charm]))
 export function charmSpec(id: string, data: string) {
   return JSON.parse(data).spec ?? id
 }
