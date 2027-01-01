@@ -25,7 +25,7 @@ export function gogmaPower(query: Query): WeaponPower {
   return query.type === 'スラッシュアックス' ? { raw: 248, affinity: 0 } : { raw: 200, affinity: -10 }
 }
 
-export function affinityEffects(skills: Skills) {
+function conditionalEffects(skills: Skills, type: string) {
   const effects: { name: string; affinity: number; attack: number }[] = []
   function add(name: string, affinity: number, attack = 0) {
     if (affinity || attack) effects.push({ name, affinity, attack })
@@ -33,6 +33,18 @@ export function affinityEffects(skills: Skills) {
   const challenger = skills.挑戦者 ?? 0
   const foray = skills.攻勢 ?? 0
   const shot = skills.フォースショット ?? 0
+  const strength = skills.闢獣の力 ?? 0
+  if (strength) add('力自慢' + (strength === 1 ? 'Ⅰ' : 'Ⅱ') + '（相殺・鍔迫り合い成功）', 0, strength === 1 ? 10 : 25)
+  add('逆襲（吹き飛ばされた後）', 0, [0, 10, 15, 25][skills.逆襲 ?? 0])
+  add('巧撃（回避成功）', 0, [0, 10, 15, 20, 25, 30][skills.巧撃 ?? 0])
+  add('フルチャージ（体力最大）', 0, [0, 3, 6, 10, 15, 20][skills.フルチャージ ?? 0])
+  add('逆恨み（赤ゲージ）', 0, 5 * (skills.逆恨み ?? 0))
+  if (skills.連撃 && type) {
+    const values = ['大剣', '狩猟笛'].includes(type) ? [0, 10, 12, 14, 16, 18]
+      : ['弓', 'ライトボウガン', 'ヘビィボウガン'].includes(type) ? [0, 6, 7, 8, 9, 10]
+      : [0, 8, 10, 12, 15, 18]
+    add('連撃（5ヒット以上）', 0, values[skills.連撃])
+  }
   add('挑戦者（怒り）', [0, 3, 5, 7, 10, 15][challenger], [0, 4, 8, 12, 16, 20][challenger])
   add('力の解放', (skills.力の解放 ?? 0) * 10)
   add('攻勢（毒・麻痺）', [0, 0, 5, 10, 15, 20][foray], [0, 6, 8, 10, 12, 15][foray])
@@ -45,12 +57,12 @@ export function affinityEffects(skills: Skills) {
   return effects
 }
 
-export function physicalPower(power: WeaponPower, skills: Skills, active: string[] = [], wound = false) {
+export function physicalPower(power: WeaponPower, skills: Skills, active: string[] = [], wound = false, type = '') {
   const attackLevel = skills.攻撃 ?? 0
   const attackRate = [1, 1, 1, 1, 1.02, 1.04][attackLevel]
   const attackBonus = [0, 3, 5, 7, 8, 9][attackLevel]
   const fortitude = skills.ヌシの魂 ? 1.05 : 1
-  const effects = affinityEffects(skills)
+  const effects = conditionalEffects(skills, type)
   const enabled = effects.filter(effect => active.includes(effect.name))
   const raw = power.raw * attackRate * fortitude + attackBonus + enabled.reduce((sum, effect) => sum + effect.attack, 0)
   const baseAffinity = power.affinity + 4 * (skills.見切り ?? 0) + enabled.reduce((sum, effect) => sum + effect.affinity, 0)
@@ -77,5 +89,5 @@ export function physicalPower(power: WeaponPower, skills: Skills, active: string
 export function buildStats(result: Result, query: Query, active: string[] = [], wound = false) {
   const values = powerData[result.gear[0].name]
   const power = query.gogma ? gogmaPower(query) : values && { raw: values[0], affinity: values[1] }
-  return { resistance: resistance(result), power, attack: power && physicalPower(power, result.skills, active, wound) }
+  return { resistance: resistance(result), power, attack: power && physicalPower(power, result.skills, active, wound, query.type) }
 }

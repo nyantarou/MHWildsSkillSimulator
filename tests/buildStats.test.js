@@ -3,6 +3,16 @@ import assert from 'node:assert/strict'
 import { equipment, types } from '../src/catalog.ts'
 import { buildStats, physicalPower, resistance } from '../src/buildStats.ts'
 
+test('力自慢は発動時だけ加算し、連撃の補正は武器種によって変わる', () => {
+  const power = { raw: 200, affinity: 0 }
+  const skills = { 闢獣の力: 2, 連撃: 1 }
+  const active = ['力自慢Ⅱ（相殺・鍔迫り合い成功）', '連撃（5ヒット以上）']
+  assert.equal(physicalPower(power, skills).raw, 200)
+  assert.equal(physicalPower(power, skills, active, false, '大剣').raw, 235)
+  assert.equal(physicalPower(power, skills, active, false, 'スラッシュアックス').raw, 233)
+  assert.equal(physicalPower(power, skills, active, false, '弓').raw, 231)
+})
+
 test('狂竜症の克服と無我の境地は克服後だけ会心率に加算する', () => {
   const power = { raw: 248, affinity: 0 }
   const skills = { 黒蝕竜の力: 1, ヌシの魂: 1, 渾身: 3, 弱点特効: 5, 超会心: 5 }

@@ -60,11 +60,16 @@ export function BuildMetrics({ result, query }: Build) {
         {result.skills.無我の境地 ? '（無我の境地込み）' : ''}
       </p>}
       <details>
-        <summary>計算条件と会心率{attack.effects.length || hasWound ? '・発動条件の変更' : ''}</summary>
+        <summary>{attack.effects.length || hasWound ? '発動条件の変更・計算内訳' : '計算条件と会心率'}</summary>
         {hasWound && <label><input type="checkbox" checked={wound} onChange={e => setWound(e.target.checked)}/>傷口を攻撃する</label>}
         {attack.effects.map(effect => <label key={effect.name}>
-          <input type="checkbox" checked={active.includes(effect.name)} onChange={e => setActive(e.target.checked
-            ? [...active, effect.name] : active.filter(name => name !== effect.name))}/>
+          <input type="checkbox" checked={active.includes(effect.name)} onChange={e => {
+            const incompatible = effect.name.startsWith('フルチャージ') ? '逆恨み'
+              : effect.name.startsWith('逆恨み') ? 'フルチャージ' : undefined
+            setActive(e.target.checked
+              ? [...active.filter(name => !incompatible || !name.startsWith(incompatible)), effect.name]
+              : active.filter(name => name !== effect.name))
+          }}/>
           {effect.name} {effect.affinity ? '会心 +' + effect.affinity + '%' : ''}{effect.attack ? ' 攻撃 +' + effect.attack : ''}
         </label>)}
         <p>武器の基礎攻撃力 {power.raw}・会心率 {power.affinity}%。補正後の基礎攻撃力 {attack.raw.toFixed(2)}。会心倍率 {attack.critical.toFixed(2)} 倍。</p>

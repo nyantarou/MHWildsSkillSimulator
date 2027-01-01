@@ -116,6 +116,8 @@
 
 ## 属性耐性と物理攻撃期待値
 
+発動条件に力自慢Ⅰ・Ⅱ、逆襲、巧撃、フルチャージ、逆恨み、連撃（5ヒット以上）を追加しました。力自慢は相殺・鍔迫り合い成功後に基礎攻撃力＋10・＋25、連撃は武器種とLvに応じて加算します。[力自慢](https://gamewith.jp/mhwilds/470566) · [攻撃補正](https://hyperwiki.jp/gamedb/mhwilds-attack-crit/) · [連撃](https://mhws-info.eggtargaryen.com/ja/skill_details/HunterSkill_114)
+
 2027-01-01に狂竜症克服時の会心率＋15%と、無我の境地による＋3・6・10%を追加しました。黒蝕一体Ⅱは感染中に基礎攻撃力＋10、克服後に合計＋15を反映します。通常部位と弱点・渾身の期待値を比較できます。[黒蝕一体](https://gamewith.jp/mhwilds/487101) · [無我の境地](https://gamewith.jp/mhwilds/487102)
 
 傷口、挑戦者、力の解放、攻勢、蒼雷一閃、抜刀術【技】、滑走強化、濡れ刃紋、フォースショットの発動を切り替えられます。条件は表示中の構成ごとの試算に使用します。[会心率と攻撃力](https://hyperwiki.jp/gamedb/mhwilds-attack-crit/) · [蒼雷一閃](https://gamewith.jp/mhwilds/505976) · [濡れ刃紋](https://gamewith.jp/mhwilds/492496) · [フォースショット](https://bacchigames.club/monsterhunterwilds/mhwildsforthshot.html)
