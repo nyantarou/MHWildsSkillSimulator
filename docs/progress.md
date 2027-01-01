@@ -116,6 +116,10 @@
 
 ## 属性耐性と物理攻撃期待値
 
+2027-01-01に狂竜症克服時の会心率＋15%と、無我の境地による＋3・6・10%を追加しました。黒蝕一体Ⅱは感染中に基礎攻撃力＋10、克服後に合計＋15を反映します。通常部位と弱点・渾身の期待値を比較できます。[黒蝕一体](https://gamewith.jp/mhwilds/487101) · [無我の境地](https://gamewith.jp/mhwilds/487102)
+
+傷口、挑戦者、力の解放、攻勢、蒼雷一閃、抜刀術【技】、滑走強化、濡れ刃紋、フォースショットの発動を切り替えられます。条件は表示中の構成ごとの試算に使用します。[会心率と攻撃力](https://hyperwiki.jp/gamedb/mhwilds-attack-crit/) · [蒼雷一閃](https://gamewith.jp/mhwilds/505976) · [濡れ刃紋](https://gamewith.jp/mhwilds/492496) · [フォースショット](https://bacchigames.club/monsterhunterwilds/mhwildsforthshot.html)
+
 防具703点の火・水・雷・氷・龍耐性、固定武器1,100点の基礎攻撃力と会心率を取得しました。Node 24で `node scripts/collect-stats.mjs` を実行すると、収録済みの装備名を照合して数値を更新できます。[防具](https://wilds.mhdb.io/ja/armor) · [武器](https://wilds.mhdb.io/ja/weapons) · [スキル](https://wilds.mhdb.io/ja/skills)
 
 物理攻撃期待値は、基礎攻撃力に攻撃スキルの倍率と根性【果敢】発動前の倍率を掛け、攻撃スキルの加算値を足した値に会心補正を掛けて算出します。会心率は−100%から100%の範囲で、負の会心の倍率は0.75倍です。弱点・渾身の条件では弱点特効の通常弱点分と渾身を反映します。斬れ味、肉質、属性ダメージ、食事、アイテム、その他の条件付き効果は除外します。[攻撃と会心](https://hyperwiki.jp/gamedb/mhwilds-attack-crit/) · [根性【果敢】](https://gamepedia.jp/mh-wilds/skill/11784)

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { buildStats, elements, gogmaPower } from './buildStats'
 import { validPower, type WeaponPower } from './catalog'
 import type { Query, Result } from './search'
@@ -25,7 +26,16 @@ export function WeaponInputs({ query, onChange }: { query: Query; onChange: (pow
 }
 
 export function BuildMetrics({ result, query }: Build) {
-  const { resistance, attack, power } = buildStats(result, query)
+  const [active, setActive] = useState<string[]>([])
+  const [wound, setWound] = useState(false)
+  const { resistance, attack, power } = buildStats(result, query, active, wound)
+  const hasWound = Boolean(result.skills.弱点特効)
+  const weakLabel = (hasWound && wound ? '傷口' : '弱点') + (result.skills.渾身 ? '・渾身' : '')
+  const rows = attack ? [
+    { label: '通常', ...attack },
+    ...(attack.infected ? [{ label: '感染中', ...attack.infected }] : []),
+    ...(attack.cured ? [{ label: '狂竜症克服', ...attack.cured }] : [])
+  ] : []
   return <div className="metrics">
     <div className="resistance" aria-label="属性耐性">
       {elements.map((element, i) => {
@@ -36,16 +46,30 @@ export function BuildMetrics({ result, query }: Build) {
       })}
     </div>
     {attack && power ? <>
-      <div className="power">
-        <span>物理攻撃期待値</span>
-        <span>通常 <b>{attack.normal.value.toFixed(1)}</b></span>
-        <span>弱点・渾身 <b>{attack.weak.value.toFixed(1)}</b></span>
-      </div>
+      <table className="power">
+        <thead><tr><th>物理攻撃期待値</th><th>通常部位</th><th>{weakLabel}</th></tr></thead>
+        <tbody>{rows.map(row => <tr key={row.label}>
+          <th scope="row">{row.label}</th>
+          {[row.normal, row.weak].map((value, i) => <td key={i}>
+            <b>{value.value.toFixed(1)}</b><small>会心 {value.affinity}%</small>
+          </td>)}
+        </tr>)}</tbody>
+      </table>
+      {attack.cured && <p className="frenzy">
+        {result.skills.黒蝕竜の力 ? '黒蝕一体' : '外部からの感染を想定'} · 克服時の会心 +{attack.frenzyBonus}%
+        {result.skills.無我の境地 ? '（無我の境地込み）' : ''}
+      </p>}
       <details>
-        <summary>計算条件と会心率</summary>
+        <summary>計算条件と会心率{attack.effects.length || hasWound ? '・発動条件の変更' : ''}</summary>
+        {hasWound && <label><input type="checkbox" checked={wound} onChange={e => setWound(e.target.checked)}/>傷口を攻撃する</label>}
+        {attack.effects.map(effect => <label key={effect.name}>
+          <input type="checkbox" checked={active.includes(effect.name)} onChange={e => setActive(e.target.checked
+            ? [...active, effect.name] : active.filter(name => name !== effect.name))}/>
+          {effect.name} {effect.affinity ? '会心 +' + effect.affinity + '%' : ''}{effect.attack ? ' 攻撃 +' + effect.attack : ''}
+        </label>)}
         <p>武器の基礎攻撃力 {power.raw}・会心率 {power.affinity}%。補正後の基礎攻撃力 {attack.raw.toFixed(2)}。会心倍率 {attack.critical.toFixed(2)} 倍。</p>
-        <p>通常時の会心率 {attack.normal.affinity}%。「弱点・渾身」は傷口のない弱点への攻撃で、渾身があれば発動した状態です。会心率 {attack.weak.affinity}%。</p>
-        <p>攻撃・見切り・超会心と、根性【果敢】の発動前の効果を反映します。武器種別の表示倍率、斬れ味、肉質、属性ダメージ、食事、アイテム、その他の一時効果は含めません。</p>
+        {attack.infected && <p>黒蝕一体Ⅱは感染中に攻撃＋10、克服後に合計＋15です。</p>}
+        <p>右列は弱点特効と渾身があれば発動した状態です。攻撃・見切り・超会心と根性【果敢】の発動前の効果を反映します。斬れ味、肉質、属性ダメージ、食事、アイテム、その他の一時効果は含めません。</p>
         <p>耐性は防具5部位に各属性耐性と防御スキルの補正を加えた値です。</p>
       </details>
     </> : <p>武器性能のデータがありません。</p>}
