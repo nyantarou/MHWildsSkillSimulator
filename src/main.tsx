@@ -4,7 +4,8 @@ import { allCharms, charmLabel, charmSpec, charms, equipment, gogmaWeapon, gogma
 import { openStore } from './storage'
 import { empty, type Records, type Table } from './db'
 import { placements, type Query, type Result } from './search'
-import { importedCharm } from './charmImport'
+import { charmDraft, importedCharm, manualCharm } from './charmImport'
+import { CharmFields } from './CharmFields'
 import { CharmImporter } from './CharmImporter'
 import { ExtraGoals, SlotSkills } from './SlotSkills'
 import { BuildMetrics, WeaponInputs } from './BuildMetrics'
@@ -83,6 +84,7 @@ function App() {
   const [fastSearch, setFastSearch] = useState(true)
   const [filter, setFilter] = useState('')
   const [choice, setChoice] = useState('')
+  const [draft, setDraft] = useState<ReturnType<typeof charmDraft> | undefined>(charmDraft)
   const [charmSkills, setCharmSkills] = useState(['', ''])
   const [editing, setEditing] = useState('')
   const [nickname, setNickname] = useState('')
@@ -109,6 +111,8 @@ function App() {
   const owned = [...new Set(inventory.map(item => item.spec))]
   const matchingCharms = useMemo(() => allCharms.filter(charm => charmSkills.every(name => !name || charm.skills[name])), [charmSkills])
   const visibleCharms = matchingCharms.length > 500 ? matchingCharms.filter(c => c.rule === '生産護石') : matchingCharms
+  const manual = draft && manualCharm(draft, nickname)
+  const spec = draft ? manual?.spec : choice
   const savedBuilds = useMemo(() => Object.entries(data.builds).map(([name, json]) => ({
     name, build: JSON.parse(json) as Build
   })), [data.builds])
@@ -161,14 +165,16 @@ function App() {
   function clearCharm() {
     setEditing('')
     setChoice('')
+    setDraft(charmDraft())
     setNickname('')
     setCharmSkills(['', ''])
   }
 
   async function registerCharm() {
+    if (!spec) return
     const id = editing || crypto.randomUUID()
     const old = editing && inventory.find(item => item.id === editing)
-    const value = JSON.stringify({ ...(old && old.spec === choice ? old.record : {}), spec: choice, nickname })
+    const value = JSON.stringify({ ...(old && old.spec === spec ? old.record : manual), spec, nickname })
     if (await save(db => db.update('charms', id, value))) clearCharm()
   }
 
@@ -421,10 +427,14 @@ function App() {
         })}
       </section>
     </div>}
-    {page === 1 && <div className="layout"><section><h2>所持護石</h2>
-      <CharmImporter disabled={!store || busy} onImport={rows => save(db => db.addCharms(Object.fromEntries(
-        rows.map(row => [crypto.randomUUID(), JSON.stringify(row)])
-      )), rows.length + ' 件の護石を登録しました')}/>
+    {page === 1 && <div className="layout"><section><h2 id="charmEditor">所持護石</h2>
+      <div className="resultTabs" role="group" aria-label="護石の登録方法">
+        <button aria-pressed={!!draft} onClick={() => {
+          if (!draft) setDraft(charmDraft(allCharms.find(c => charmLabel(c) === choice)))
+        }}>手動入力（最大3スキル）</button>
+        <button aria-pressed={!draft} onClick={() => setDraft(undefined)}>一覧から選択</button>
+      </div>
+      {draft ? <CharmFields draft={draft} onChange={setDraft}/> : <>
       <div className="charmFilter">
         {charmSkills.map((name, index) => <label key={index}>スキル{index + 1}
           <select value={name} onChange={e => {
@@ -432,9 +442,7 @@ function App() {
             setChoice('')
           }}>
             <option value="">指定なし</option>
-            {charmSkillChoices[index].map(skill =>
-              <option key={skill}>{skill}</option>
-            )}
+            {charmSkillChoices[index].map(skill => <option key={skill}>{skill}</option>)}
           </select>
         </label>)}
       </div>
@@ -444,19 +452,27 @@ function App() {
         {choice && !visibleCharms.some(c => charmLabel(c) === choice) && <option value={choice}>{choice}</option>}
         {visibleCharms.map(charmLabel).map(id => <option key={id}>{id}</option>)}
       </select>
+      </>}
+      {manual && <p>{manual.spec}</p>}
       <input placeholder="名前（任意）" value={nickname} onChange={e => setNickname(e.target.value)}/>
-      <button disabled={!store || busy || !choice} onClick={registerCharm}>{editing ? '更新' : '登録'}</button>
+      <button disabled={!store || busy || !spec} onClick={registerCharm}>{editing ? '更新' : '登録'}</button>
       {editing && <button onClick={clearCharm}>編集を中止</button>}
+      <CharmImporter disabled={!store || busy} onImport={rows => save(db => db.addCharms(Object.fromEntries(
+        rows.map(row => [crypto.randomUUID(), JSON.stringify(row)])
+      )), rows.length + ' 件の護石を登録しました')}/>
       <h3>登録済みの護石</h3>
       <input placeholder="スキル・名前で検索" value={filter} onChange={e => setFilter(e.target.value)}/>
       {inventory.filter(item => (item.spec + item.nickname).includes(filter)).map(item =>
         <article key={item.id}><b>{item.nickname}</b><p>{item.spec}</p>
           <button onClick={() => {
             setEditing(item.id)
-            setChoice(item.spec)
+            const custom = importedCharm(item.record)
+            setDraft(custom ? charmDraft(custom) : undefined)
+            setChoice(custom ? '' : item.spec)
             setNickname(item.nickname)
             setFilter('')
             setCharmSkills(['', ''])
+            document.getElementById('charmEditor')?.scrollIntoView()
           }}>編集</button>
           <button disabled={busy} onClick={() => update('charms', crypto.randomUUID(),
             JSON.stringify(item.record))}>複製</button>

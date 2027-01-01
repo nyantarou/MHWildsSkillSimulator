@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import initSqlJs from 'sql.js'
-import { parseCharmFields, previewCharms, importedCharm, wikiSlotMapping } from '../src/charmImport.ts'
+import { charmDraft, manualCharm, parseCharmFields, previewCharms, importedCharm, wikiSlotMapping } from '../src/charmImport.ts'
 import { charmLabel, equipment } from '../src/catalog.ts'
 import { search } from '../src/search.ts'
 import { empty, encode, decode, toJSON, fromJSON } from '../src/db.ts'
@@ -30,6 +30,22 @@ test('共有画像の防具・武器枠の並びを再現する', () => {
   assert.deepEqual(slots, [
     ['防具1', '武器1'], ['武器1'], ['防具1', '防具1', '武器1'], ['防具2'], ['防具1', '防具1']
   ])
+})
+test('手動登録した3技能の護石を復元・編集し、固定して検索できる', () => {
+  const draft = charmDraft()
+  draft.skills = [{ name: '高速変形', level: 2 }, { name: '業物', level: 1 }, { name: '挑戦者', level: 1 }]
+  draft.slots[0] = '防具2'
+  const row = manualCharm(draft, '変形')
+  assert.deepEqual(row.source.fields, '高速変形,2,業物,1,挑戦者,1,2,0,0,0,0,0'.split(','))
+  const records = { ...empty(), charms: { test: JSON.stringify(row) } }
+  const charm = importedCharm(JSON.parse(fromJSON(toJSON(records)).charms.test))
+  assert.deepEqual(charmDraft(charm), draft)
+  const type = 'スラッシュアックス'
+  const result = search({
+    type, required: charm.skills, extra: {}, fixed: equipment(type).map(items => items[0].name),
+    excluded: [], owned: [row.spec], customCharms: [charm], onlyOwned: true, fixedCharm: row.spec
+  }).results[0]
+  assert.deepEqual(result.charm.skills, { 高速変形: 2, 業物: 1, 挑戦者: 1 })
 })
 test('12列を読み取り、元データを保持して検索とバックアップに使用する', async () => {
   const { charm, warnings } = parseCharmFields(line.split(','), mapping)

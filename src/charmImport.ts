@@ -13,6 +13,30 @@ const normal = (s: string) => s.trim().normalize('NFKC')
 const allowed = new Map(Object.values(skillGroups).slice(0, 2).flatMap(groups =>
   Object.values(groups).flatMap(group => Object.keys(group).map(name => [normal(name), name] as const))))
 
+export type CharmDraft = { skills: { name: string; level: number }[]; slots: string[] }
+
+export function charmDraft(charm?: Charm): CharmDraft {
+  const entries = Object.entries(charm?.skills ?? {})
+  return {
+    skills: Array.from({ length: 3 }, (_, i) => ({ name: entries[i]?.[0] ?? '', level: entries[i]?.[1] ?? 1 })),
+    slots: Array.from({ length: 3 }, (_, i) => {
+      const slot = charm?.slots[i]
+      return slot ? slot.kind + slot.size : ''
+    })
+  }
+}
+
+export function manualCharm(draft: CharmDraft, nickname: string): ImportedCharm | undefined {
+  if (!draft.skills.some(skill => skill.name)) return
+  const fields = draft.skills.flatMap(({ name, level }) => [name, name ? String(level) : '0'])
+  for (const kind of ['防具', '武器']) {
+    const sizes = draft.slots.filter(slot => slot.startsWith(kind)).map(slot => slot.slice(-1))
+    fields.push(...sizes, ...Array(3 - sizes.length).fill('0'))
+  }
+  const { charm } = parseCharmFields(fields, wikiSlotMapping)
+  return { spec: charmLabel(charm), nickname, source: { fields, mapping: wikiSlotMapping } }
+}
+
 // 入力は名前・Lvの3組と枠情報6列。元の列を保存して後から確認できるようにする。
 export function parseCharmFields(fields: string[], mapping: SlotMapping[]): { charm: Charm; warnings: string[] } {
   if (fields.length !== 12 || mapping.length !== 6 || mapping.some(m => !slotMappings.includes(m) || m === '未指定')) {
